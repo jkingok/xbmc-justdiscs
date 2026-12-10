@@ -11,6 +11,7 @@
 #   macOS:  brew install ffmpeg dvdauthor
 # Usage:   ./make-test-dvd.sh [output.iso]   (default: DiscRevival-Test.iso)
 set -euo pipefail
+mkdir -p "$(dirname "${1:-DiscRevival-Test.iso}")"
 OUT="$(cd "$(dirname "${1:-DiscRevival-Test.iso}")" && pwd)/$(basename "${1:-DiscRevival-Test.iso}")"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"

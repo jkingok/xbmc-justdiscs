@@ -5,7 +5,7 @@ drives the disc menu through JSON-RPC (TCP 127.0.0.1:9090, on by default).
 
 ```sh
 ./e2e_sim.py --app ~/justdiscs-build-sim/build/Debug-appletvsimulator/JustDiscs.app \
-             --device "Apple TV 4K (3rd generation)"
+             --device "Apple TV 4K (4th generation)"
 ```
 
 - `make-test-dvd.sh` builds `DiscRevival-Test.iso` on first run (ffmpeg,
