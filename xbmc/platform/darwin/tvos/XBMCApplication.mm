@@ -70,6 +70,9 @@
 @end
 
 @implementation XBMCSceneDelegate
+{
+  BOOL m_enteredBackground;
+}
 
 - (XBMCController*)xbmcController
 {
@@ -107,7 +110,9 @@
 
 - (void)sceneWillEnterForeground:(UIScene*)scene
 {
-  // Occurs only after a sceneDidEnterBackground()
+  // Unlike applicationWillEnterForeground, this is also called on first launch
+  if (!m_enteredBackground)
+    return;
   [self.xbmcController resumeAnimation];
   [self.xbmcController enterForeground];
 }
@@ -123,6 +128,7 @@
 {
   // Occurs when Kodi has been backgrounded
   // (e.g. when user uses remote to go to tvOS homescreen)
+  m_enteredBackground = YES;
   [self.xbmcController pauseAnimation];
   [self.xbmcController enterBackground];
 }
