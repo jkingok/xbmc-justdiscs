@@ -5,7 +5,6 @@ set(SOURCES PreflightHandler.mm
             TVOSNSUserDefaults.mm
             TVOSSettingsHandler.mm
             tvosShared.mm
-            TVOSTopShelf.mm
             XBMCController.mm)
 
 set(HEADERS PreflightHandler.h
@@ -15,8 +14,12 @@ set(HEADERS PreflightHandler.h
             TVOSNSUserDefaults.h
             TVOSSettingsHandler.h
             tvosShared.h
-            TVOSTopShelf.h
             XBMCApplication.h
             XBMCController.h)
+
+if(ENABLE_TOPSHELF)
+  list(APPEND SOURCES TVOSTopShelf.mm)
+  list(APPEND HEADERS TVOSTopShelf.h)
+endif()
 
 core_add_library(platform_tvos)

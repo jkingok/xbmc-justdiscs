@@ -32,7 +32,7 @@
 
 using KODI::MEDIA::NameOf;
 
-#if defined(TARGET_DARWIN_TVOS)
+#if defined(TARGET_DARWIN_TVOS) && defined(HAS_TVOS_TOPSHELF)
 #include "platform/darwin/tvos/TVOSTopShelf.h"
 #endif
 
@@ -151,7 +151,7 @@ bool CRecentlyAddedJob::UpdateVideo()
     home->SetProperty("LatestEpisode." + value + ".Fanart"        , "");
   }
 
-#if defined(TARGET_DARWIN_TVOS)
+#if defined(TARGET_DARWIN_TVOS) && defined(HAS_TVOS_TOPSHELF)
   // Add recently added Movies and TvShows items on tvOS Kodi TopShelf
   CTVOSTopShelf::GetInstance().SetTopShelfItems(items, TVOSTopShelfItemsCategory::MOVIES);
   CTVOSTopShelf::GetInstance().SetTopShelfItems(TVShowItems, TVOSTopShelfItemsCategory::TV_SHOWS);

@@ -12,8 +12,13 @@ if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
   execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/darwin/Support/GenerateMissingImages-tvos.py "${ASSET_CATALOG}" ${ASSET_CATALOG_APPICON} ${ASSET_CATALOG_LAUNCH_IMAGE})
 
   # entitlements
-  set(ENTITLEMENTS_OUT_PATH "${CMAKE_BINARY_DIR}/CMakeFiles/${APP_NAME_LC}.dir/Kodi.entitlements")
-  configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/Kodi.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
+  # The App Group entitlement is only needed to share data with the Top Shelf extension
+  set(ENTITLEMENTS_OUT_PATH "${CMAKE_BINARY_DIR}/CMakeFiles/${APP_NAME_LC}.dir/${APP_NAME}.entitlements")
+  if(ENABLE_TOPSHELF)
+    configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/Kodi.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
+  else()
+    configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/NoAppGroup.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
+  endif()
 
   set_target_properties(${APP_NAME_LC} PROPERTIES
     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME ${ASSET_CATALOG_LAUNCH_IMAGE}
@@ -51,7 +56,7 @@ if(PROVISIONING_PROFILE_APP)
 endif()
 
 # top shelf provisioning profile
-if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
+if(CORE_PLATFORM_NAME_LC STREQUAL tvos AND ENABLE_TOPSHELF)
   set(CODE_SIGN_STYLE_TOPSHELF Automatic)
   set(PROVISIONING_PROFILE_TOPSHELF "" CACHE STRING "Provisioning profile name for the Top Shelf")
   if(PROVISIONING_PROFILE_TOPSHELF)

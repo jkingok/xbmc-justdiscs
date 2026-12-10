@@ -35,7 +35,9 @@
 #import "platform/darwin/ios-common/DarwinEmbedNowPlayingInfoManager.h"
 #import "platform/darwin/tvos/TVOSDisplayManager.h"
 #import "platform/darwin/tvos/TVOSEAGLView.h"
+#if defined(HAS_TVOS_TOPSHELF)
 #import "platform/darwin/tvos/TVOSTopShelf.h"
+#endif
 #import "platform/darwin/tvos/XBMCApplication.h"
 #import "platform/darwin/tvos/input/LibInputHandler.h"
 #import "platform/darwin/tvos/input/LibInputRemote.h"
@@ -385,9 +387,11 @@ XBMCController* g_xbmcController;
       ->SetOnResume();
   CServiceBroker::GetPowerManager().ProcessEvents();
 
+#if defined(HAS_TVOS_TOPSHELF)
   // this handles what to do if we got pushed
   // into foreground by a topshelf item select/play
   CTVOSTopShelf::GetInstance().RunTopShelf();
+#endif
 }
 
 #pragma mark - ScreenSaver Idletimer

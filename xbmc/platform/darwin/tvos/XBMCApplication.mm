@@ -10,7 +10,9 @@
 
 #import "platform/darwin/NSLogDebugHelpers.h"
 #import "platform/darwin/tvos/PreflightHandler.h"
+#if defined(HAS_TVOS_TOPSHELF)
 #import "platform/darwin/tvos/TVOSTopShelf.h"
+#endif
 #import "platform/darwin/tvos/XBMCController.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -104,11 +106,15 @@
             openURL:(NSURL*)url
             options:(NSDictionary<NSString*, id>*)options
 {
+#if defined(HAS_TVOS_TOPSHELF)
   NSArray* urlComponents = [url.absoluteString componentsSeparatedByString:@"/"];
   NSString* action = urlComponents[2];
   if ([action isEqualToString:@"display"] || [action isEqualToString:@"play"])
     CTVOSTopShelf::GetInstance().HandleTopShelfUrl(url.absoluteString.UTF8String, true);
   return YES;
+#else
+  return NO;
+#endif
 }
 @end
 
