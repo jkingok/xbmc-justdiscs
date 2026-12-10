@@ -29,8 +29,8 @@ if(JUSTDISCS_MINIMAL)
   # Colour management LUTs and the unit-test target.
   set(ENABLE_LCMS2 OFF CACHE STRING "Enable LCMS2?")
   set(ENABLE_TESTING OFF CACHE BOOL "Enable testing support?")
-  # No Python add-ons. (tools/depends still builds python3 until this is proven
-  # on device; then exclude python3 and pythonmodule-* there too.)
+  # No Python add-ons. tools/depends skips python3 and its dependencies
+  # unless built with JUSTDISCS_PYTHON=yes.
   set(ENABLE_PYTHON OFF CACHE BOOL "Enable python support?")
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
