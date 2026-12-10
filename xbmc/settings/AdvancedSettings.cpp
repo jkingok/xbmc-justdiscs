@@ -554,7 +554,7 @@ void CAdvancedSettings::Initialize()
   m_playlistTimeout = 20; // 20 seconds timeout
   m_GLRectangleHack = false;
   m_iSkipLoopFilter = 0;
-  m_bVirtualShares = true;
+  m_bVirtualShares = false;
 
   m_cpuTempCmd = "";
   m_gpuTempCmd = "";
