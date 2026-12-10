@@ -29,6 +29,9 @@ STEPS = [
     ("baseline", []),
     ("no-udfread", ["-DENABLE_UDFREAD=OFF"]),
     ("no-webserver", ["-DENABLE_MICROHTTPD=OFF"]),
+    # Keep last: it installs its FFmpeg into the depends prefix, so later steps
+    # would pick it up even if this step is reverted.
+    ("dvd-ffmpeg", ["-DENABLE_INTERNAL_FFMPEG=ON", "-DJUSTDISCS_DVD_FFMPEG=ON"]),
 ]
 
 

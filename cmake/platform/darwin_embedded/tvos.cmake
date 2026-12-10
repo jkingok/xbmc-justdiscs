@@ -34,3 +34,18 @@ if(JUSTDISCS_MINIMAL)
   set(ENABLE_PYTHON OFF CACHE BOOL "Enable python support?")
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
+
+# FFmpeg cut down to DVD-Video formats plus what the GUI, sounds and video
+# filters use. Needs -DENABLE_INTERNAL_FFMPEG=ON to rebuild an FFmpeg that is
+# already installed in the depends prefix.
+option(JUSTDISCS_DVD_FFMPEG "Build FFmpeg with only the components DVD playback needs?" OFF)
+if(JUSTDISCS_DVD_FFMPEG)
+  set(FFMPEG_EXTRA_FLAGS
+      "--disable-everything --enable-protocol=file \
+--enable-demuxer=mpegps,mpegvideo,ac3,dts,wav,pcm_s16be,mjpeg,gif,apng,image_png_pipe,image_webp_pipe \
+--enable-decoder=mpeg1video,mpeg2video,ac3,eac3,dca,mp1,mp2,mp3,pcm_dvd,pcm_s16le,pcm_s16be,pcm_s24le,pcm_u8,pcm_f32le,dvdsub,png,apng,mjpeg,gif,webp \
+--enable-parser=mpegvideo,mpegaudio,ac3,dca,dvdsub,dvd_nav,png,mjpeg,gif,webp \
+--enable-encoder=ac3,eac3,mjpeg,png \
+--enable-bsf=extract_extradata \
+--enable-filter=buffer,buffersink,abuffer,abuffersink,atempo,aresample,aformat,format,scale,bwdif,yadif,transpose,hflip,vflip")
+endif()
