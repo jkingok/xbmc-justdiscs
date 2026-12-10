@@ -42,6 +42,8 @@ ifeq ($(OS),darwin_embedded)
   EXCLUDED_DEPENDS = libusb libcdio
   ifeq ($(findstring appletv,$(TARGET_PLATFORM)),appletv)
     EXCLUDED_DEPENDS += libshairplay libplist
+    # JustDiscs: HTTP only, so no SMB client
+    EXCLUDED_DEPENDS += samba
   endif
   DEPENDS += darwin-embedded-entitlements
 endif
