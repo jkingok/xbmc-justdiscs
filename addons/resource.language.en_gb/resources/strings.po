@@ -71,7 +71,7 @@ msgstr ""
 #: xbmc/video/windows/GUIWindowVideoBase.cpp
 #: xbmc/windows/GUIWindowFileManager.cpp
 msgctxt "#6"
-msgid "Kodi GIT"
+msgid "JustDiscs GIT"
 msgstr ""
 
 msgctxt "#7"
@@ -87,7 +87,7 @@ msgstr ""
 
 #: Unknown
 msgctxt "#9"
-msgid "Kodi media center"
+msgid "JustDiscs media center"
 msgstr ""
 
 #empty string with id 10
@@ -2307,7 +2307,7 @@ msgid "Audio options"
 msgstr ""
 
 msgctxt "#482"
-msgid "About Kodi"
+msgid "About JustDiscs"
 msgstr ""
 
 #empty strings from id 483 to 484
@@ -6330,19 +6330,19 @@ msgstr ""
 #. Label of button in the System Info screen asking for donations. "Thank you!" is used to convey gratitude to the users of our beloved software.
 #: addons/skin.estuary/xml/SettingsSystemInfo.xml
 msgctxt "#12396"
-msgid "Thank you!"
+msgid "About"
 msgstr ""
 
 #. Label of text box asking for donations
 #: addons/skin.estuary/xml/SettingsSystemInfo.xml
 msgctxt "#12397"
-msgid "Kodi is brought to you with love from the Kodi Foundation, a 501(c)(3) nonprofit organization. Thank you for using our software!"
+msgid "JustDiscs is an independent disc player built from the source code of Kodi, which is licensed under the GNU General Public License. JustDiscs is not endorsed by or affiliated with the XBMC Foundation. Its source code is available at:"
 msgstr ""
 
 #. URL for donations. Do not translate.
 #: addons/skin.estuary/xml/SettingsSystemInfo.xml
 msgctxt "#12398"
-msgid "kodi.tv/donate"
+msgid "github.com/jkingok/xbmc-justdiscs"
 msgstr ""
 
 #empty strings from id 12399 to 12599
@@ -7775,7 +7775,7 @@ msgstr ""
 #. Description of setting with label #13472 "HQ upscaler intermediate format"
 #: system/settings/settings.xml
 msgctxt "#13473"
-msgid "Sets the precision of the intermediate scaling buffer used in the GPU rendering path. 16 bit precision likely demands more performance. If the hardware is unable to support the selected format, Kodi will fall back to the next best format."
+msgid "Sets the precision of the intermediate scaling buffer used in the GPU rendering path. 16 bit precision likely demands more performance. If the hardware is unable to support the selected format, JustDiscs will fall back to the next best format."
 msgstr ""
 
 #. Value of setting with label #13472 "HQ upscaler intermediate format"
@@ -8961,7 +8961,7 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#14282"
-msgid "Immediately remove unused images from the cache - images not associated with an item in the media library nor viewed recently. Kodi does this over time in the background."
+msgid "Immediately remove unused images from the cache - images not associated with an item in the media library nor viewed recently. JustDiscs does this over time in the background."
 msgstr ""
 
 #empty strings from id 14283 to 14300
@@ -11098,7 +11098,7 @@ msgstr ""
 
 #. unused?
 msgctxt "#19209"
-msgid "Kodi virtual backend"
+msgid "JustDiscs virtual backend"
 msgstr ""
 
 #. pvr channel manager "epg source" selector value
@@ -12683,7 +12683,7 @@ msgid "Screenshots"
 msgstr ""
 
 msgctxt "#20009"
-msgid "Use Kodi"
+msgid "Use JustDiscs"
 msgstr ""
 
 #empty string with id 20010
@@ -16814,7 +16814,7 @@ msgid "Incompatible add-ons"
 msgstr ""
 
 msgctxt "#24149"
-msgid "The following add-ons are incompatible with this version of Kodi and have been automatically disabled: {0:s}."
+msgid "The following add-ons are incompatible with this version of JustDiscs and have been automatically disabled: {0:s}."
 msgstr ""
 
 #. Progress text on splash screen
@@ -16833,7 +16833,7 @@ msgstr ""
 #: xbmc/addons/AddonManager.cpp
 #: xbmc/addons/AddonDll.cpp
 msgctxt "#24152"
-msgid "The add-on is not compatible with this version of Kodi."
+msgid "The add-on is not compatible with this version of JustDiscs."
 msgstr ""
 
 #: system/settings/darwin_tvos.xml
@@ -16883,7 +16883,7 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#24162"
-msgid "Use Kodi virtual keyboard"
+msgid "Use JustDiscs virtual keyboard"
 msgstr ""
 
 #: system/settings/darwin_tvos.xml
@@ -18193,7 +18193,7 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#34008"
-msgid "When you need to enter some text, Kodi virtual keyboard will show up instead of the built-in platform keyboard"
+msgid "When you need to enter some text, JustDiscs virtual keyboard will show up instead of the built-in platform keyboard"
 msgstr ""
 
 #: system/settings/darwin_tvos.xml
@@ -19664,7 +19664,7 @@ msgstr ""
 #. Error message shown when trying to load a compressed savestate in an unsupported version of Kodi
 #: xbmc/games/dialogs/osd/DialogInGameSaves.cpp
 msgctxt "#35298"
-msgid "This savestate is compressed and can't be loaded by this version of Kodi."
+msgid "This savestate is compressed and can't be loaded by this version of JustDiscs."
 msgstr ""
 
 #. Shown when the achievements dialog is opened before the game has been identified
@@ -19676,13 +19676,13 @@ msgstr ""
 #. Shown when hardware rendering fails. {0:s} is the requested API/version, such as "OpenGL 4.3"; {1:s} is the available API, such as "OpenGL".
 #: xbmc/games/addons/GameClient.cpp
 msgctxt "#35300"
-msgid "Kodi couldn't initialize {0:s} rendering for this game. This display supports {1:s}."
+msgid "JustDiscs couldn't initialize {0:s} rendering for this game. This display supports {1:s}."
 msgstr ""
 
 #. Shown when a game needs the graphics card directly but the display can't provide it
 #: xbmc/games/addons/GameClient.cpp
 msgctxt "#35301"
-msgid "Kodi couldn't initialize {0:s} rendering for this game on this display."
+msgid "JustDiscs couldn't initialize {0:s} rendering for this game on this display."
 msgstr ""
 
 #. Help text for the hardcore mode setting
@@ -20487,7 +20487,7 @@ msgstr ""
 
 #: system/peripherals.xml
 msgctxt "#36046"
-msgid "Force AVR to wake up when Kodi is activated"
+msgid "Force AVR to wake up when JustDiscs is activated"
 msgstr ""
 
 #: system/peripherals.xml
@@ -20947,7 +20947,7 @@ msgstr ""
 #. Description of setting with label #508 "Startup action"
 #: system/settings/settings.xml
 msgctxt "#36161"
-msgid "Select an action Kodi will perform on startup."
+msgid "Select an action JustDiscs will perform on startup."
 msgstr ""
 
 #. Description of setting with label #13432 "Allow hardware acceleration (VideoToolbox)"
@@ -21704,7 +21704,7 @@ msgstr ""
 #. Description of setting with label #13436 "Adjust display HDR mode"
 #: system/settings/settings.xml
 msgctxt "#36299"
-msgid "Allow the HDR mode of the display to be changed to best match the media. When disabled, Kodi applies tonemapping if needed (and if supported on your hardware) to adapt the media to the current HDR mode of the display."
+msgid "Allow the HDR mode of the display to be changed to best match the media. When disabled, JustDiscs applies tonemapping if needed (and if supported on your hardware) to adapt the media to the current HDR mode of the display."
 msgstr ""
 
 #. Description of setting with label #20226 "Movie set information folder"
@@ -23096,7 +23096,7 @@ msgstr ""
 #. Description of setting with label #36099 "Dither"
 #: system/settings/settings.xml
 msgctxt "#36598"
-msgid "Eliminate banding caused by RGB level conversion or other processing by adding a small amount of noise to the picture. This can be disabled for slower systems, or when Kodi is set to limited range RGB output and no video processing is needed."
+msgid "Eliminate banding caused by RGB level conversion or other processing by adding a small amount of noise to the picture. This can be disabled for slower systems, or when JustDiscs is set to limited range RGB output and no video processing is needed."
 msgstr ""
 
 #. Description of setting with label #36100 "Dither depth"
@@ -23525,7 +23525,7 @@ msgstr ""
 #: system/settings/linux.xml
 #: system/settings/freebsd.xml
 msgctxt "#36925"
-msgid "Colour range of the video output. \"Auto\" hands the choice back to the graphics driver. \"Full\" and \"Limited\" tell the driver to output that range and signal it to the display, where the driver supports it. Without driver support, Kodi converts to limited range itself when Limited is selected. Choose the range your display expects: limited for a regular HDMI TV, full for a PC monitor or a display with a full range mode."
+msgid "Colour range of the video output. \"Auto\" hands the choice back to the graphics driver. \"Full\" and \"Limited\" tell the driver to output that range and signal it to the display, where the driver supports it. Without driver support, JustDiscs converts to limited range itself when Limited is selected. Choose the range your display expects: limited for a regular HDMI TV, full for a PC monitor or a display with a full range mode."
 msgstr ""
 
 #empty strings from id 36926 to 36999
@@ -25486,7 +25486,7 @@ msgstr ""
 #. Description of setting with label #39220 "Use the browser's video player"
 #: system/settings/wasm.xml
 msgctxt "#39221"
-msgid "Play videos through the browser's own video player when it supports the format. It can decode in hardware and show HDR on an HDR display, but Kodi's video settings do not apply to it."
+msgid "Play videos through the browser's own video player when it supports the format. It can decode in hardware and show HDR on an HDR display, but JustDiscs's video settings do not apply to it."
 msgstr ""
 
 #empty strings from id 39222 to 39899
@@ -26527,7 +26527,7 @@ msgstr ""
 #. Help text for setting with label #40831 "Screen aspect ratio"
 #: system/settings/settings.xml
 msgctxt "#40832"
-msgid "The shape of the screen the picture is projected onto. Kodi draws nothing outside it."
+msgid "The shape of the screen the picture is projected onto. JustDiscs draws nothing outside it."
 msgstr ""
 
 #. Label for setting "videoscreen.guikeepshape"
