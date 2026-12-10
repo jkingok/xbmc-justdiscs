@@ -1020,3 +1020,15 @@ msgstr ""
 msgctxt "#31616"
 msgid "Waiting for audio"
 msgstr ""
+
+#: /xml/Home.xml
+#. Home menu entry for the disc image sources
+msgctxt "#31617"
+msgid "Discs"
+msgstr ""
+
+#: /xml/Home.xml
+#. Home screen hint shown when no disc image source has been added
+msgctxt "#31618"
+msgid "Add a source that points at your disc images, such as an HTTP folder of ISO files, to start playing discs."
+msgstr ""
