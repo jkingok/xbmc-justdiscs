@@ -537,7 +537,8 @@ case $host in
 
         case $platform_os in
           darwin_embedded)
-            target_minver="12.0"
+            # Xcode 27 rejects iOS/tvOS deployment targets below 15.0
+            target_minver="15.0"
           ;;
           osx)
             target_minver="11.0"
