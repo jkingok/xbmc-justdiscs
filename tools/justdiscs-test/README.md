@@ -14,3 +14,10 @@ drives the disc menu through JSON-RPC (TCP 127.0.0.1:9090, on by default).
 - `range_server.py` serves it with byte ranges and logs every request.
 - Results go to `results-<timestamp>/`: `report.json` (exit code 0 = all
   checks passed), screenshots, `http.jsonl`, `kodi.log`.
+
+## Feature cull
+
+`cull.py` tries each step in its `STEPS` list on top of the steps that already
+passed: a clean Release simulator build, then `e2e_sim.py`. A step is kept only
+if all checks pass. App size, build times and verdicts go to
+`<root>/results.md` and `results.json`; rerunning skips recorded steps.
