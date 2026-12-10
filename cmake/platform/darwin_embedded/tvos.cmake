@@ -23,6 +23,9 @@ if(JUSTDISCS_MINIMAL)
   set(ENABLE_NFS OFF CACHE STRING "Enable NFS?")
   set(ENABLE_SMBCLIENT OFF CACHE STRING "Enable SmbClient?")
   set(ENABLE_UPNP OFF CACHE BOOL "Enable UPnP support?")
+  # No shared MySQL/MariaDB library database.
+  set(ENABLE_MARIADBCLIENT OFF CACHE STRING "Enable MariaDBClient?")
+  set(ENABLE_MYSQLCLIENT OFF CACHE STRING "Enable MySqlClient?")
   # Colour management LUTs and the unit-test target.
   set(ENABLE_LCMS2 OFF CACHE STRING "Enable LCMS2?")
   set(ENABLE_TESTING OFF CACHE BOOL "Enable testing support?")
