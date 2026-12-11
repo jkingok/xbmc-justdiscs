@@ -2,7 +2,7 @@
 # make-test-dvd-streams.sh: author a small, self-made NTSC DVD-Video ISO that
 # exercises the DVD audio and subpicture codecs. No commercial content involved.
 #
-# Result: no menu (first play jumps straight into title 1), one 20 s title with
+# Result: no menu (first play jumps straight into title 1), one 60 s title with
 #   audio 1 (en) AC-3 stereo, 440 Hz
 #   audio 2 (fr) MPEG-1 Layer II stereo, 660 Hz
 #   audio 3 (de) LPCM 48 kHz 16-bit stereo, 880 Hz
@@ -17,7 +17,7 @@ OUT="$(cd "$(dirname "${1:-DiscRevival-Streams.iso}")" && pwd)/$(basename "${1:-
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"
 export VIDEO_FORMAT=NTSC
-SECS=20
+SECS=60  # long enough for the audio switches after the subtitle check
 
 # Video plus three audio tracks with different tones, so each is identifiable.
 ffmpeg -hide_banner -loglevel error -y \

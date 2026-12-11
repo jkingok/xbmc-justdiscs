@@ -137,18 +137,36 @@ def main():
     time.sleep(5)
 
     rpc.call("Player.Open", {"item": {"file": url}, "options": {"resume": False}})
+    # A DVD sends each subpicture once, when it starts (here at 2 s), and the
+    # player keeps only what it has received, so turn subtitles on before then.
+    pid = wait_for(rpc.player_id, 10, step=0.1)
+    sub_err = None
+    try:
+        rpc.call("Player.SetSubtitle", {"playerid": pid, "subtitle": 0, "enable": True})
+    except RuntimeError as e:
+        sub_err = str(e)
     started_play = wait_for(lambda: (playing_time(rpc) or 0) > 0.5, 30)
     ok, t1, t2 = advancing(rpc)
     run.check("open: title 1 plays straight from first-play", started_play and ok, t1=t1, t2=t2)
 
     p = props(rpc, "audiostreams", "currentaudiostream", "subtitles")
+    subs = p.get("subtitles") or []
+    wait_for(lambda: 4 < (playing_time(rpc) or 0) < 16, 10, step=0.25)
+    q = props(rpc, "subtitleenabled", "currentsubtitle", "time")
+    shot = run.shot("01-subtitle")
+    share = subtitle_bar_share(shot)
+    run.check("subtitle: the DVD subpicture stream is listed and shown on screen",
+              len(subs) == 1 and q.get("subtitleenabled") and sub_err is None and share >= 0.8,
+              subtitles=[(x.get("index"), x.get("language")) for x in subs],
+              enabled=q.get("subtitleenabled"), yellow_share=share,
+              time=q.get("time") and secs(q["time"]), error=sub_err)
+
     streams = p.get("audiostreams") or []
     codecs = [s.get("codec") for s in streams]
     langs = [s.get("language") for s in streams]
     run.check(f"audio: {AUDIO} audio streams with distinct codecs",
               len(streams) == AUDIO and len(set(codecs)) == AUDIO, codecs=codecs, languages=langs)
 
-    pid = rpc.player_id()
     for s in streams:
         idx = s.get("index")
         err = None
@@ -163,30 +181,10 @@ def main():
                   cur is not None and ok and err is None,
                   current=cur and cur.get("codec"), channels=cur and cur.get("channels"),
                   t1=t1, t2=t2, error=err)
-    run.shot("01-audio")
-
-    subs = p.get("subtitles") or []
-    err = None
-    try:
-        if subs:
-            rpc.call("Player.SetSubtitle", {"playerid": pid, "subtitle": subs[0]["index"], "enable": True})
-    except RuntimeError as e:
-        err = str(e)
-    # A DVD sends each subpicture once, when it starts (here at 2 s), so seek back
-    # before it for the enabled subtitle stream to receive and show it.
-    try:
-        rpc.call("Player.Seek", {"playerid": pid, "value": {"time": {"hours": 0, "minutes": 0, "seconds": 1, "milliseconds": 0}}})
-    except RuntimeError as e:
-        err = err or str(e)
-    wait_for(lambda: 4 < (playing_time(rpc) or 0) < 16, 10, step=0.25)
-    q = props(rpc, "subtitleenabled", "currentsubtitle", "time")
-    shot = run.shot("02-subtitle")
-    share = subtitle_bar_share(shot)
-    run.check("subtitle: the DVD subpicture stream is listed and shown on screen",
-              len(subs) == 1 and q.get("subtitleenabled") and err is None and share >= 0.8,
-              subtitles=[(x.get("index"), x.get("language")) for x in subs],
-              enabled=q.get("subtitleenabled"), yellow_share=share,
-              time=q.get("time") and secs(q["time"]), error=err)
+    # Kodi flushes on an audio switch and drops the subpicture on screen until
+    # the disc sends the next one; recorded here, not checked.
+    shot = run.shot("02-audio")
+    print("  subtitle bar after audio switches: yellow_share=%s" % subtitle_bar_share(shot), flush=True)
 
     stop(rpc)
     run.check("app still alive at the end", wait_for(lambda: rpc.call("JSONRPC.Ping") == "pong", 10))
