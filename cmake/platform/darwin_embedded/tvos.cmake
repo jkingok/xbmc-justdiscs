@@ -38,7 +38,7 @@ endif()
 # FFmpeg cut down to DVD-Video formats plus what the GUI, sounds and video
 # filters use. Needs -DENABLE_INTERNAL_FFMPEG=ON to rebuild an FFmpeg that is
 # already installed in the depends prefix.
-option(JUSTDISCS_DVD_FFMPEG "Build FFmpeg with only the components DVD playback needs?" OFF)
+option(JUSTDISCS_DVD_FFMPEG "Build FFmpeg with only the components DVD playback needs?" ON)
 if(JUSTDISCS_DVD_FFMPEG)
   set(FFMPEG_EXTRA_FLAGS
       "--disable-everything --enable-protocol=file \

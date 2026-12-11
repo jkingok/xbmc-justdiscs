@@ -29,9 +29,11 @@ STEPS = [
     ("baseline", []),
     ("no-udfread", ["-DENABLE_UDFREAD=OFF"]),
     ("no-webserver", ["-DENABLE_MICROHTTPD=OFF"]),
-    # Keep last: it installs its FFmpeg into the depends prefix, so later steps
-    # would pick it up even if this step is reverted.
+    # FFmpeg steps install into the depends prefix, so later steps pick up
+    # their FFmpeg even if the step is reverted.
     ("dvd-ffmpeg", ["-DENABLE_INTERNAL_FFMPEG=ON", "-DJUSTDISCS_DVD_FFMPEG=ON"]),
+    # Rebuilds the DVD-only FFmpeg without dav1d.
+    ("no-dav1d", ["-DENABLE_INTERNAL_FFMPEG=ON"]),
 ]
 
 
@@ -78,14 +80,14 @@ def build(args, src, bdir, config, log):
 
 
 def write_md(root, results):
-    lines = ["| # | step | kept | app MB | exe MB | configure s | build s | e2e | note |",
-             "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| # | step | kept | app MB | exe MB | configure s | build s | e2e | streams | note |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for i, r in enumerate(results):
         mb = lambda k: "%.1f" % (r[k] / 1024) if r.get(k) else ""
-        lines.append("| %d | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+        lines.append("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
             i, r["step"], "yes" if r["kept"] else "no", mb("app_kb"), mb("exe_kb"),
             r.get("configure_s", ""), r.get("build_s", ""), r.get("e2e", ""),
-            r.get("note", "")))
+            r.get("streams", ""), r.get("note", "")))
     with open(os.path.join(root, "results.md"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -96,6 +98,7 @@ def main():
     ap.add_argument("--root", required=True, help="work and results directory")
     ap.add_argument("--device", required=True, help="simulator name or UDID")
     ap.add_argument("--iso", help="passed on to e2e_sim.py")
+    ap.add_argument("--streams-iso", help="also run e2e_streams.py on this ISO (reported, not a guard)")
     ap.add_argument("--config", default="Release")
     ap.add_argument("--only", help="comma-separated step names to run")
     ap.add_argument("--keep-builds", action="store_true")
@@ -139,6 +142,13 @@ def main():
             r["kept"] = rc == 0
             if rc:
                 r["note"] = "e2e failed"
+            elif a.streams_iso:
+                sout = os.path.join(out, "streams")
+                run([sys.executable, os.path.join(HERE, "e2e_streams.py"), "--app", r["app"],
+                     "--device", a.device, "--iso", a.streams_iso, "--out", sout], log)
+                rep = os.path.join(sout, "report.json")
+                checks = json.load(open(rep)).get("checks", []) if os.path.exists(rep) else []
+                r["streams"] = "%d/%d" % (sum(1 for c in checks if c.get("ok")), len(checks))
         r.pop("app", None)
         if r["kept"]:
             kept += args
