@@ -23,6 +23,8 @@ if(JUSTDISCS_MINIMAL)
   set(ENABLE_NFS OFF CACHE STRING "Enable NFS?")
   set(ENABLE_SMBCLIENT OFF CACHE STRING "Enable SmbClient?")
   set(ENABLE_UPNP OFF CACHE BOOL "Enable UPnP support?")
+  # libdvdread reads the disc's UDF itself; libudfread is only ISO browsing.
+  set(ENABLE_UDFREAD OFF CACHE STRING "Enable Udfread?")
   # No shared MySQL/MariaDB library database.
   set(ENABLE_MARIADBCLIENT OFF CACHE STRING "Enable MariaDBClient?")
   set(ENABLE_MYSQLCLIENT OFF CACHE STRING "Enable MySqlClient?")
@@ -33,18 +35,18 @@ if(JUSTDISCS_MINIMAL)
   # unless built with JUSTDISCS_PYTHON=yes.
   set(ENABLE_PYTHON OFF CACHE BOOL "Enable python support?")
   # Photo EXIF/IPTC metadata.
-  option(JUSTDISCS_NO_EXIV2 "Build without Exiv2?" OFF)
+  option(JUSTDISCS_NO_EXIV2 "Build without Exiv2?" ON)
   if(JUSTDISCS_NO_EXIV2)
     list(APPEND PLATFORM_REQUIRED_DEPS_EXCLUDE Exiv2)
   endif()
   # Music tags (also ID3 tags in audio streams).
-  option(JUSTDISCS_NO_TAGLIB "Build without TagLib?" OFF)
+  option(JUSTDISCS_NO_TAGLIB "Build without TagLib?" ON)
   if(JUSTDISCS_NO_TAGLIB)
     list(APPEND PLATFORM_REQUIRED_DEPS_EXCLUDE TagLib)
   endif()
   # curl without HTTP/2 and Brotli. Needs -DENABLE_INTERNAL_CURL=ON to rebuild
   # a curl already installed in the depends prefix.
-  option(JUSTDISCS_MINIMAL_CURL "Build curl without HTTP/2 and Brotli?" OFF)
+  option(JUSTDISCS_MINIMAL_CURL "Build curl without HTTP/2 and Brotli?" ON)
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
 
