@@ -42,6 +42,9 @@ if(JUSTDISCS_MINIMAL)
   if(JUSTDISCS_NO_TAGLIB)
     list(APPEND PLATFORM_REQUIRED_DEPS_EXCLUDE TagLib)
   endif()
+  # curl without HTTP/2 and Brotli. Needs -DENABLE_INTERNAL_CURL=ON to rebuild
+  # a curl already installed in the depends prefix.
+  option(JUSTDISCS_MINIMAL_CURL "Build curl without HTTP/2 and Brotli?" OFF)
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
 
