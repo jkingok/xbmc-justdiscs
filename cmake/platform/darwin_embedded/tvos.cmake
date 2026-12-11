@@ -42,7 +42,8 @@ option(JUSTDISCS_DVD_FFMPEG "Build FFmpeg with only the components DVD playback 
 if(JUSTDISCS_DVD_FFMPEG)
   set(FFMPEG_EXTRA_FLAGS
       "--disable-everything --enable-protocol=file \
---enable-demuxer=mpegps,mpegvideo,ac3,dts,wav,pcm_s16be,mjpeg,gif,apng,image_png_pipe,image_webp_pipe \
+--enable-demuxer=mpegps,mpegvideo,ac3,dts,wav,pcm_s16be,mjpeg,gif,apng,image_png_pipe,image_jpeg_pipe,image_webp_pipe \
+--enable-hwaccel=mpeg1_videotoolbox,mpeg2_videotoolbox \
 --enable-decoder=mpeg1video,mpeg2video,ac3,eac3,dca,mp1,mp2,mp3,pcm_dvd,pcm_s16le,pcm_s16be,pcm_s24le,pcm_u8,pcm_f32le,dvdsub,png,apng,mjpeg,gif,webp \
 --enable-parser=mpegvideo,mpegaudio,ac3,dca,dvdsub,dvd_nav,png,mjpeg,gif,webp \
 --enable-encoder=ac3,eac3,mjpeg,png \
