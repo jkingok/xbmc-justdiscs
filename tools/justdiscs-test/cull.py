@@ -34,6 +34,7 @@ STEPS = [
     ("dvd-ffmpeg", ["-DENABLE_INTERNAL_FFMPEG=ON", "-DJUSTDISCS_DVD_FFMPEG=ON"]),
     # Rebuilds the DVD-only FFmpeg without dav1d.
     ("no-dav1d", ["-DENABLE_INTERNAL_FFMPEG=ON"]),
+    ("no-exiv2", ["-DJUSTDISCS_NO_EXIV2=ON"]),
 ]
 
 

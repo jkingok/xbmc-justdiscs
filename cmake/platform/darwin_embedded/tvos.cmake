@@ -32,6 +32,11 @@ if(JUSTDISCS_MINIMAL)
   # No Python add-ons. tools/depends skips python3 and its dependencies
   # unless built with JUSTDISCS_PYTHON=yes.
   set(ENABLE_PYTHON OFF CACHE BOOL "Enable python support?")
+  # Photo EXIF/IPTC metadata.
+  option(JUSTDISCS_NO_EXIV2 "Build without Exiv2?" OFF)
+  if(JUSTDISCS_NO_EXIV2)
+    list(APPEND PLATFORM_REQUIRED_DEPS_EXCLUDE Exiv2)
+  endif()
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
 

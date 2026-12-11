@@ -298,6 +298,15 @@ set(optional_deps Alsa>=1.0.27
                   Udfread
                   ${PLATFORM_OPTIONAL_DEPS})
 
+# Remove excluded platform specific required_deps
+foreach(excludedep ${PLATFORM_REQUIRED_DEPS_EXCLUDE})
+  list(FILTER required_deps EXCLUDE REGEX ${excludedep})
+endforeach()
+
+if("Exiv2" IN_LIST required_deps)
+  list(APPEND DEP_DEFINES -DHAS_EXIV2)
+endif()
+
 # Remove excluded platform specific optional_deps
 foreach(excludedep ${PLATFORM_OPTIONAL_DEPS_EXCLUDE})
   list(FILTER optional_deps EXCLUDE REGEX ${excludedep})
