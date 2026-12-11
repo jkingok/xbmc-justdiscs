@@ -303,9 +303,12 @@ foreach(excludedep ${PLATFORM_REQUIRED_DEPS_EXCLUDE})
   list(FILTER required_deps EXCLUDE REGEX ${excludedep})
 endforeach()
 
-if("Exiv2" IN_LIST required_deps)
-  list(APPEND DEP_DEFINES -DHAS_EXIV2)
-endif()
+foreach(dep Exiv2 TagLib)
+  if(";${required_deps};" MATCHES ";${dep}[;>=]")
+    string(TOUPPER ${dep} depup)
+    list(APPEND DEP_DEFINES -DHAS_${depup})
+  endif()
+endforeach()
 
 # Remove excluded platform specific optional_deps
 foreach(excludedep ${PLATFORM_OPTIONAL_DEPS_EXCLUDE})

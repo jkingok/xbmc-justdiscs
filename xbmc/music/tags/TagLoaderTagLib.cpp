@@ -8,6 +8,23 @@
 
 #include "TagLoaderTagLib.h"
 
+#ifndef HAS_TAGLIB
+bool CTagLoaderTagLib::Load(const std::string& /* strFileName */,
+                            MUSIC_INFO::CMusicInfoTag& /* tag */,
+                            EmbeddedArt* /* art */)
+{
+  return false;
+}
+
+bool CTagLoaderTagLib::Load(const std::string& /* strFileName */,
+                            MUSIC_INFO::CMusicInfoTag& /* tag */,
+                            const std::string& /* fallbackFileExtension */,
+                            EmbeddedArt* /* art */)
+{
+  return false;
+}
+#else
+
 #include "MusicInfoTag.h"
 #include "ReplayGain.h"
 #include "ServiceBroker.h"
@@ -1459,3 +1476,5 @@ bool CTagLoaderTagLib::Load(const std::string& strFileName, CMusicInfoTag& tag, 
 
   return true;
 }
+
+#endif // HAS_TAGLIB

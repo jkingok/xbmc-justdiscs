@@ -37,6 +37,11 @@ if(JUSTDISCS_MINIMAL)
   if(JUSTDISCS_NO_EXIV2)
     list(APPEND PLATFORM_REQUIRED_DEPS_EXCLUDE Exiv2)
   endif()
+  # Music tags (also ID3 tags in audio streams).
+  option(JUSTDISCS_NO_TAGLIB "Build without TagLib?" OFF)
+  if(JUSTDISCS_NO_TAGLIB)
+    list(APPEND PLATFORM_REQUIRED_DEPS_EXCLUDE TagLib)
+  endif()
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
 

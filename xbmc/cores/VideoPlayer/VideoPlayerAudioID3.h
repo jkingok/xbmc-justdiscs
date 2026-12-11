@@ -18,9 +18,11 @@
 #include <string>
 #include <vector>
 
+#ifdef HAS_TAGLIB
 #include <taglib/id3v1tag.h>
 #include <taglib/id3v2tag.h>
 #include <taglib/tstringlist.h>
+#endif
 
 class CVideoPlayerAudioID3 : public IDVDStreamPlayer, private CThread
 {
@@ -46,12 +48,14 @@ protected:
 
 private:
   void ProcessID3(const unsigned char* data, unsigned int length);
+#ifdef HAS_TAGLIB
   void ProcessID3v1(const TagLib::ID3v1::Tag* tag) const;
   void ProcessID3v2(const TagLib::ID3v2::Tag* tag);
   bool ProcessID3v2Picture(const TagLib::ID3v2::FrameList& frameList);
 
   static std::vector<std::string> GetID3v2StringList(const TagLib::ID3v2::FrameList& frameList);
   static std::vector<std::string> StringListToVectorString(const TagLib::StringList& stringList);
+#endif
 
   int m_speed = DVD_PLAYSPEED_NORMAL;
   CCriticalSection m_critSection;

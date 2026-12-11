@@ -5,6 +5,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  *  See LICENSES/README.md for more information.
  */
+#ifdef HAS_TAGLIB
 #include "TagLibVFSStream.h"
 
 #include "filesystem/File.h"
@@ -390,3 +391,5 @@ void TagLibVFSStream::truncate(long length)
 {
   m_file.Truncate(length);
 }
+
+#endif // HAS_TAGLIB
