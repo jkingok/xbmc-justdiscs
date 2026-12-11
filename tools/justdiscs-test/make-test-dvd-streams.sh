@@ -29,7 +29,34 @@ ffmpeg -hide_banner -loglevel error -y \
   -c:a:0 ac3 -b:a:0 192k -ac:a:0 2 \
   -c:a:1 mp2 -b:a:1 192k -ac:a:1 2 \
   -c:a:2 pcm_dvd -ac:a:2 2 \
-  title.mpg
+  title_raw.mpg
+
+# ffmpeg numbers streams per type, so all three tracks come out as substream 0
+# (AC-3 0x80, MPEG 0xC0, LPCM 0xA0) and players that map DVD audio track N to
+# substream N see them as one stream. Renumber as an authored disc would have
+# them: track 2 MPEG 0xC1, track 3 LPCM 0xA2.
+python3 -I - title_raw.mpg title.mpg <<'PY'
+import sys
+d = bytearray(open(sys.argv[1], "rb").read())
+i = 0
+while i + 4 <= len(d):
+    if d[i:i + 3] != b"\0\0\1":
+        sys.exit("renumber: lost sync at %d" % i)
+    sid = d[i + 3]
+    if sid == 0xB9:  # program end
+        break
+    if sid == 0xBA:  # MPEG-2 pack header
+        i += 14 + (d[i + 13] & 7)
+        continue
+    if sid == 0xC0:
+        d[i + 3] = 0xC1
+    elif sid == 0xBD:  # private stream 1: substream id is the first payload byte
+        p = i + 9 + d[i + 8]
+        if d[p] == 0xA0:
+            d[p] = 0xA2
+    i += 6 + ((d[i + 4] << 8) | d[i + 5])
+open(sys.argv[2], "wb").write(d)
+PY
 
 # Subpicture: one 2-colour paletted PNG with a bar across the lower third.
 python3 -I - <<'PY'
