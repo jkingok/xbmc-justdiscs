@@ -26726,3 +26726,51 @@ msgstr ""
 msgctxt "#40868"
 msgid "{0:s} Subtitles"
 msgstr ""
+
+#. Home screen: discd is finding out which disc is in its drive
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40869"
+msgid "Reading the disc"
+msgstr ""
+
+#. Home screen: the disc in discd's drive can be played
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40870"
+msgid "Ready"
+msgstr ""
+
+#. Home screen: discd is copying the disc, followed by a percentage
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40871"
+msgid "Ripping"
+msgstr ""
+
+#. Home screen: discd is checking its copy of the disc
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40872"
+msgid "Checking"
+msgstr ""
+
+#. Home screen: discd has copied the disc
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40873"
+msgid "Finished"
+msgstr ""
+
+#. Home screen: discd can't read or doesn't support the disc
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40874"
+msgid "Can't use this disc"
+msgstr ""
+
+#. Home screen: discd could not copy the disc
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40875"
+msgid "Ripping failed"
+msgstr ""
+
+#. Home screen: time until discd has copied the disc
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40876"
+msgid "{0:d} min left"
+msgstr ""

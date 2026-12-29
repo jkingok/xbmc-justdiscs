@@ -12,22 +12,29 @@
 #include "MediaSource.h"
 #include "ServiceBroker.h"
 #include "URL.h"
+#include "filesystem/CurlFile.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIMessage.h"
 #include "guilib/GUIMessageIDs.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/WindowIDs.h"
 #include "interfaces/AnnouncementManager.h"
 #include "messaging/ApplicationMessenger.h"
 #include "network/ZeroconfBrowser.h"
+#include "resources/LocalizeStrings.h"
+#include "resources/ResourcesComponent.h"
 #include "settings/MediaSourceSettings.h"
+#include "utils/JSONVariantParser.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
+#include "utils/Variant.h"
 #include "utils/log.h"
 
 #include <algorithm>
 #include <chrono>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,14 +45,86 @@ namespace
 {
 const std::string SERVICE_TYPE{"_discrevival._tcp."};
 constexpr auto POLL_INTERVAL{5s};
+constexpr size_t SHOWN_DRIVES{3}; // as in the skin's Home.xml
 
 using Sources = std::map<std::string, std::string>; // name, path
+
+struct Drive
+{
+  std::string disc;
+  std::string status;
+};
 
 struct Update
 {
   KODI::MESSAGING::ThreadMessageCallback message;
   Sources found;
+  std::vector<Drive> drives;
 };
+
+std::string GetStatus(const CVariant& drive)
+{
+  static const std::map<std::string, int, std::less<>> LABELS{
+      {"identifying", 40869}, {"ready", 40870},  {"ripping", 40871},   {"checking", 40872},
+      {"finished", 40873},    {"failed", 40874}, {"rip_failed", 40875}};
+
+  const auto label{LABELS.find(drive["state"].asString())};
+  if (label == LABELS.end())
+    return "";
+
+  const auto& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
+  std::string status{strings.Get(label->second)};
+  if (label->first != "ripping")
+    return status;
+
+  const int64_t total{drive["total_bytes"].asInteger()};
+  const int64_t left{total - drive["cached_bytes"].asInteger()};
+  const int64_t speed{drive["bytes_per_second"].asInteger()};
+  if (total > 0)
+    status += StringUtils::Format(" {}%", (total - left) * 100 / total);
+  if (speed > 0 && left > 0)
+    status += ", " + StringUtils::Format(strings.Get(40876), left / speed / 60 + 1);
+  return status;
+}
+
+void AddDrives(const std::string& path, std::vector<Drive>& drives)
+{
+  CURL url{path};
+  url.SetProtocol("http");
+  url.SetFileName("api/v1/status");
+
+  XFILE::CCurlFile http;
+  http.SetTimeout(2);
+  std::string body;
+  CVariant status;
+  if (!http.Get(url.Get(), body) || !CJSONVariantParser::Parse(body, status))
+    return;
+
+  for (auto it = status["drives"].begin_array(); it != status["drives"].end_array(); ++it)
+  {
+    std::string text{GetStatus(*it)};
+    if (text.empty())
+      continue;
+    const std::string disc{(*it)["disc"].asString()};
+    drives.push_back({disc.empty() ? (*it)["slot"].asString() : disc, std::move(text)});
+  }
+}
+
+void ShowDrives(const std::vector<Drive>& drives)
+{
+  CGUIComponent* gui{CServiceBroker::GetGUI()};
+  CGUIWindow* home{gui ? gui->GetWindowManager().GetWindow(WINDOW_HOME) : nullptr};
+  if (!home)
+    return;
+
+  for (size_t i = 0; i < SHOWN_DRIVES; ++i)
+  {
+    const Drive drive{i < drives.size() ? drives[i] : Drive{}};
+    const std::string prefix{StringUtils::Format("Discd.{}.", i + 1)};
+    home->SetProperty(prefix + "Disc", drive.disc);
+    home->SetProperty(prefix + "Status", drive.status);
+  }
+}
 
 std::string GetPath(const CZeroconfBrowser::ZeroconfService& service)
 {
@@ -74,6 +153,8 @@ void Apply(void* userptr)
 {
   const std::unique_ptr<Update> update{static_cast<Update*>(userptr)};
   static Sources added;
+
+  ShowDrives(update->drives);
 
   auto& settings{CMediaSourceSettings::GetInstance()};
   bool changed{false};
@@ -158,7 +239,15 @@ void CDiscdSources::Process()
     }
     known = found;
 
-    auto* update{new Update{{}, std::move(found)}};
+    std::vector<Drive> drives;
+    std::set<std::string> paths; // a discd can announce itself under several names
+    for (const auto& [name, path] : found)
+    {
+      if (paths.insert(path).second)
+        AddDrives(path, drives);
+    }
+
+    auto* update{new Update{{}, std::move(found), std::move(drives)}};
     update->message = {&Apply, update};
     CServiceBroker::GetAppMessenger()->PostMsg(TMSG_CALLBACK, -1, -1,
                                                static_cast<void*>(&update->message));
