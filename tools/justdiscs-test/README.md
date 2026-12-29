@@ -15,6 +15,23 @@ drives the disc menu through JSON-RPC (TCP 127.0.0.1:9090, on by default).
 - Results go to `results-<timestamp>/`: `report.json` (exit code 0 = all
   checks passed), screenshots, `http.jsonl`, `kodi.log`.
 
+## Blu-ray
+
+`e2e_bluray.py` does the same for a Blu-ray ISO with an HDMV menu, and plays
+each of the disc's audio formats. `make_test_bluray.py` authors the disc on the
+first run (ffmpeg, plus mkisofs or macOS hdiutil).
+
+Without `--app` it drives a player already running on this computer, such as a
+Linux build. That player needs "Blu-ray playback mode" set to "Show Blu-ray
+menu", which is the default on tvOS only.
+
+A depends prefix built before Blu-ray was enabled needs libxml2 and a new
+FFmpeg: run `make -C tools/depends/target libxml2`, then configure once with
+`-DENABLE_INTERNAL_FFMPEG=ON`.
+
+BD-J menus need a Java VM, so they can't work on tvOS. Kodi plays the longest
+title of such a disc instead.
+
 ## Feature cull
 
 `cull.py` tries each step in its `STEPS` list on top of the steps that already

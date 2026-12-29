@@ -27,7 +27,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # name -> extra CMake arguments. Order matters: cheapest/least risky first.
 STEPS = [
     ("baseline", []),
-    ("no-udfread", ["-DENABLE_UDFREAD=OFF"]),
     ("no-webserver", ["-DENABLE_MICROHTTPD=OFF"]),
     # FFmpeg steps install into the depends prefix, so later steps pick up
     # their FFmpeg even if the step is reverted.
