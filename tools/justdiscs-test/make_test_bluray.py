@@ -378,6 +378,19 @@ def write(root, rel, data):
         f.write(data)
 
 
+def make_iso(root, out):
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    if os.path.exists(out):
+        os.remove(out)
+    mkisofs = shutil.which("mkisofs") or shutil.which("genisoimage")
+    if mkisofs:
+        subprocess.run([mkisofs, "-quiet", "-udf", "-iso-level", "3", "-V", "DISCREVIVAL_BD",
+                        "-o", out, root], check=True)
+    else:
+        subprocess.run(["hdiutil", "makehybrid", "-quiet", "-udf", "-udf-volume-name",
+                        "DISCREVIVAL_BD", "-o", out, root], check=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bdj", metavar="LIBBLURAY_JAR")
@@ -422,16 +435,7 @@ def main():
         # Left behind on a disc image that was decrypted in place
         write(root, "AACS/Unit_Key_RO.inf", bytes(2048))
 
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        if os.path.exists(out):
-            os.remove(out)
-        mkisofs = shutil.which("mkisofs") or shutil.which("genisoimage")
-        if mkisofs:
-            subprocess.run([mkisofs, "-quiet", "-udf", "-iso-level", "3", "-V", "DISCREVIVAL_BD",
-                            "-o", out, root], check=True)
-        else:
-            subprocess.run(["hdiutil", "makehybrid", "-quiet", "-udf", "-udf-volume-name",
-                            "DISCREVIVAL_BD", "-o", out, root], check=True)
+        make_iso(root, out)
     print(out)
 
 
