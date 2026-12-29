@@ -42,13 +42,13 @@ ifeq ($(OS),darwin_embedded)
   EXCLUDED_DEPENDS = libusb libcdio
   ifeq ($(findstring appletv,$(TARGET_PLATFORM)),appletv)
     EXCLUDED_DEPENDS += libshairplay libplist
-    # JustDiscs: HTTP only, so no SMB client
-    EXCLUDED_DEPENDS += samba
-    # JustDiscs: no Python; these are only used by it
-    ifneq ($(JUSTDISCS_PYTHON),yes)
-      EXCLUDED_DEPENDS += python3 pythonmodule-pil pythonmodule-pycryptodome \
-                          libffi libjpeg-turbo libpng xz gettext
-    endif
+  endif
+  # JustDiscs: HTTP only, so no SMB client
+  EXCLUDED_DEPENDS += samba
+  # JustDiscs: no Python; these are only used by it
+  ifneq ($(JUSTDISCS_PYTHON),yes)
+    EXCLUDED_DEPENDS += python3 pythonmodule-pil pythonmodule-pycryptodome \
+                        libffi libjpeg-turbo libpng xz gettext
   endif
   DEPENDS += darwin-embedded-entitlements
 endif
