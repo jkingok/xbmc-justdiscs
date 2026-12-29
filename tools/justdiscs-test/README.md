@@ -29,15 +29,20 @@ A depends prefix built before Blu-ray was enabled needs libxml2 and a new
 FFmpeg: run `make -C tools/depends/target libxml2`, then configure once with
 `-DENABLE_INTERNAL_FFMPEG=ON`.
 
-BD-J menus need a Java VM, so they can't work on tvOS or iOS yet. Kodi plays
-the longest title of such a disc instead. To test them on a computer, author
+BD-J menus need a Java VM. iOS gets one only if the build is given
+`JAVA_RUNTIME_DIR`, and tvOS has none; Kodi then plays the longest title of
+such a disc instead. To test BD-J, author
 the same disc with a Java menu (`MenuXlet.java`) and pass it with `--iso`:
 
 ```sh
 ./make_test_bluray.py --bdj PATH/libbluray-j2se-<version>.jar bdj.iso
 ```
 
-The player needs both libbluray jars (`LIBBLURAY_CP`), Java 23 or older
+With `--features` as well, the disc runs `FeatureXlet.java` instead: it tries
+what commercial menus use, shows the results, and logs them as `BDJ-CHECK`
+lines in the player's debug log.
+
+On a computer the player needs both libbluray jars (`LIBBLURAY_CP`), a Java VM
 (`JAVA_HOME`), and a libbluray built with FreeType.
 
 `scan_bdj.py` reads the Java code on Blu-ray ISOs, or on folders that hold

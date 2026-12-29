@@ -1,0 +1,32 @@
+--- a/src/libbluray/bdj/java/org/videolan/BDJSocketFactory.java
++++ b/src/libbluray/bdj/java/org/videolan/BDJSocketFactory.java
+@@ -22,6 +22,7 @@
+ import java.io.IOException;
+ 
+ import java.lang.reflect.Constructor;
++import java.lang.reflect.Method;
+ 
+ import java.net.ServerSocket;
+ import java.net.Socket;
+@@ -53,9 +54,18 @@
+                 new PrivilegedExceptionAction() {
+                     public Object run() throws Exception {
+                         Class defaultSocketImpl = Class.forName("java.net.SocksSocketImpl");
+-                        Constructor constructor = defaultSocketImpl.getDeclaredConstructor/*s*/(new Class[0])/*[0]*/;
+-                        constructor.setAccessible(true);
+-                        return constructor.newInstance(new Object[0]);
++                        try {
++                            Constructor constructor = defaultSocketImpl.getDeclaredConstructor/*s*/(new Class[0])/*[0]*/;
++                            constructor.setAccessible(true);
++                            return constructor.newInstance(new Object[0]);
++                        } catch (NoSuchMethodException e) {
++                            /* Java 13 and later: it wraps the platform's SocketImpl */
++                            Method platform = SocketImpl.class.getDeclaredMethod("createPlatformSocketImpl", new Class[] { boolean.class });
++                            platform.setAccessible(true);
++                            Constructor constructor = defaultSocketImpl.getDeclaredConstructor(new Class[] { SocketImpl.class });
++                            constructor.setAccessible(true);
++                            return constructor.newInstance(new Object[] { platform.invoke(null, new Object[] { Boolean.FALSE }) });
++                        }
+                     }
+                 });
+         } catch (PrivilegedActionException e) {

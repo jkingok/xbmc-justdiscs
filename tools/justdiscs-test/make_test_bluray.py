@@ -335,8 +335,8 @@ def movie_objects():
     return b"MOBJ0200" + u32(0) + bytes(28) + u32(len(body)) + body
 
 
-def bdjo():
-    """A BD-J object that starts MenuXlet from 00000.jar."""
+def bdjo(xlet):
+    """A BD-J object that starts the Xlet from 00000.jar."""
     def string(v):
         return (u8(len(v)) + v).ljust(len(v) + 2 & ~1, b"\0")
 
@@ -347,16 +347,23 @@ def bdjo():
     app = (u8(1) + u8(1 << 4) + u32(0x7FFF0001) + u16(0x4000) + bytes(10) +
            u16(1 << 12) + u16(1) + bytes([1, 0, 0, 0]) + u8(128) + u8(3 << 4) +
            u16(len(name)) + name + string(b"") + u16(0) + string(b"00000") + string(b"") +
-           string(b"MenuXlet") + string(b""))
+           string(xlet.encode()) + string(b""))
     body = b"".join(u32(len(b)) + b for b in (terminal, cache, playlists, u8(1) + bytes(1) + app))
     return b"BDJO0200" + bytes(40) + body + u32(0) + u16(1) + b"." + bytes(1)
 
 
-def menu_jar(tmp, libbluray_jar):
-    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MenuXlet.java")
+def menu_jar(tmp, libbluray_jar, xlet):
+    here = os.path.dirname(os.path.abspath(__file__))
+    source = os.path.join(here, f"{xlet}.java")
     classes, jar = os.path.join(tmp, "classes"), os.path.join(tmp, "menu.jar")
     subprocess.run(["javac", "-nowarn", "-Xlint:-options", "--release", "8", "-cp", libbluray_jar,
                     "-d", classes, source], check=True)
+    if xlet == "FeatureXlet":
+        for ext in ("png", "jpg", "gif"):
+            ffmpeg("-f", "lavfi", "-i", "color=0xff8000:640x720[a];color=0x0040c0:640x720[b];[a][b]hstack",
+                   "-frames:v", "1", *(("-loop", "-1") if ext == "gif" else ()),
+                   os.path.join(classes, f"picture.{ext}"))
+        shutil.copy(os.path.join(here, "../../media/Fonts/arial.ttf"), os.path.join(classes, "font.ttf"))
     with zipfile.ZipFile(jar, "w") as z:
         for name in sorted(os.listdir(classes)):
             z.write(os.path.join(classes, name), name)
@@ -374,8 +381,10 @@ def write(root, rel, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bdj", metavar="LIBBLURAY_JAR")
+    ap.add_argument("--features", action="store_true", help="with --bdj: check BD-J features instead of a menu")
     ap.add_argument("iso", nargs="?", default="DiscRevival-BD-Test.iso")
     a = ap.parse_args()
+    xlet = "FeatureXlet" if a.features else "MenuXlet"
     out = os.path.abspath(a.iso)
     size = f"size={W}x{H}:rate={FPS}"
     with tempfile.TemporaryDirectory() as tmp:
@@ -399,8 +408,8 @@ def main():
 
         root = os.path.join(tmp, "disc")
         if a.bdj:
-            write(root, "BDMV/JAR/00000.jar", menu_jar(tmp, a.bdj))
-            write(root, "BDMV/BDJO/00000.bdjo", bdjo())
+            write(root, "BDMV/JAR/00000.jar", menu_jar(tmp, a.bdj, xlet))
+            write(root, "BDMV/BDJO/00000.bdjo", bdjo(xlet))
         for prefix in ("BDMV", "BDMV/BACKUP"):
             write(root, f"{prefix}/index.bdmv", index_bdmv(a.bdj))
             write(root, f"{prefix}/MovieObject.bdmv", movie_objects())

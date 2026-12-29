@@ -1,0 +1,12 @@
+--- a/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
++++ b/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
+@@ -95,6 +95,9 @@
+     }
+ 
+     public void imageComplete(int stat) {
++        // else the producer reports an error to those that are left when it ends
++        if (stat != SINGLEFRAMEDONE)
++            producer.removeConsumer(this);
+         switch (stat) {
+         case IMAGEERROR:
+             status |= ImageObserver.ERROR;

@@ -6,6 +6,8 @@ DEPS = ../../Makefile.include LIBBLURAY-VERSION Makefile ../../download-files.in
                                   004-win-remove-lib-version.patch \
                                   005-all-java24-menus.patch \
                                   006-all-static-jvm.patch \
+                                  007-all-image-errors.patch \
+                                  008-all-java13-sockets.patch \
                                   tvos.patch
 
 MESON_BUILD_TYPE=release
@@ -54,6 +56,8 @@ endif
 	cd $(PLATFORM); patch -p1 -i ../003-all-libxml_searchname.patch
 	cd $(PLATFORM); patch -p1 -i ../005-all-java24-menus.patch
 	cd $(PLATFORM); patch -p1 -i ../006-all-static-jvm.patch
+	cd $(PLATFORM); patch -p1 -i ../007-all-image-errors.patch
+	cd $(PLATFORM); patch -p1 -i ../008-all-java13-sockets.patch
 ifeq ($(findstring appletv,$(TARGET_PLATFORM)),appletv)
 	cd $(PLATFORM); patch -p1 -i ../tvos.patch
 endif
