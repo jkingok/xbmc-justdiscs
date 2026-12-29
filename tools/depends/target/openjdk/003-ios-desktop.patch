@@ -101,6 +101,25 @@
    LIBFONTMANAGER_EXCLUDE_FILES += X11FontScaler.c X11TextRenderer.c \
        fontpath.c lcdglyph.c
  else
+--- a/src/java.base/unix/native/libjava/java_props_md.c
++++ b/src/java.base/unix/native/libjava/java_props_md.c
+@@ -376,14 +376,14 @@ GetJavaProperties(JNIEnv *env)
+ 
+     /* tmp dir */
+     sprops.tmp_dir = P_tmpdir;
+-#ifdef MACOSX
++#ifdef __APPLE__
+     /* darwin has a per-user temp dir */
+     static char tmp_path[PATH_MAX];
+     int pathSize = confstr(_CS_DARWIN_USER_TEMP_DIR, tmp_path, PATH_MAX);
+     if (pathSize > 0 && pathSize <= PATH_MAX) {
+         sprops.tmp_dir = tmp_path;
+     }
+-#endif /* MACOSX */
++#endif /* __APPLE__ */
+ 
+     /* patches/service packs installed */
+     sprops.patch_level = NULL;      // leave it undefined
 --- a/src/java.desktop/share/native/common/awt/medialib/mlib_sys.c
 +++ b/src/java.desktop/share/native/common/awt/medialib/mlib_sys.c
 @@ -26,7 +26,7 @@
