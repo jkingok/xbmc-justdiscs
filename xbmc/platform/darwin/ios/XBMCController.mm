@@ -48,6 +48,7 @@
 #include "TextureCache.h"
 #undef id
 
+#include <algorithm>
 #include <math.h>
 #include <signal.h>
 
@@ -603,7 +604,11 @@ public:
   self.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   self.view.autoresizesSubviews = YES;
 
-  m_glView = [[IOSEAGLView alloc] initWithFrame:self.view.bounds withScreen:UIScreen.mainScreen];
+  // On iPad the scene can still be portrait here, before it rotates to landscape
+  const CGSize size = self.view.bounds.size;
+  const CGRect frame = CGRectMake(0, 0, std::max(size.width, size.height),
+                                  std::min(size.width, size.height));
+  m_glView = [[IOSEAGLView alloc] initWithFrame:frame withScreen:UIScreen.mainScreen];
   [[IOSScreenManager sharedInstance] setView:m_glView];
   [m_glView setMultipleTouchEnabled:YES];
 
