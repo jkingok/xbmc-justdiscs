@@ -1,0 +1,114 @@
+--- a/src/hotspot/os/posix/os_posix.cpp
++++ b/src/hotspot/os/posix/os_posix.cpp
+@@ -88,6 +88,7 @@
+ #include <utmpx.h>
+ 
+ #ifdef __APPLE__
++  #include <TargetConditionals.h>
+   #include <crt_externs.h>
+ #endif
+ 
+@@ -2181,7 +2182,7 @@ char** os::get_environ() { return environ; }
+ //        -this function is unsafe to use in non-error situations, mainly
+ //         because the child process will inherit all parent descriptors.
+ int os::fork_and_exec(const char* cmd) {
+-#ifndef __BIONIC__
++#if !defined(__BIONIC__) && !(defined(__APPLE__) && TARGET_OS_TV)
+   const char* argv[4] = {"sh", "-c", cmd, nullptr};
+   pid_t pid = -1;
+   char** env = os::get_environ();
+--- a/src/hotspot/os/posix/signals_posix.cpp
++++ b/src/hotspot/os/posix/signals_posix.cpp
+@@ -49,6 +49,9 @@
+ #include "utilities/vmError.hpp"
+ 
+ #include <signal.h>
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
+ 
+ #define SEGV_BNDERR_value 3
+ 
+@@ -1378,7 +1381,7 @@ static void install_signal_handlers() {
+     assert(ret == 0, "check");
+   }
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && !TARGET_OS_TV
+   // lldb (gdb) installs both standard BSD signal handlers, and mach exception
+   // handlers. By replacing the existing task exception handler, we disable lldb's mach
+   // exception handling, while leaving the standard BSD signal handlers functional.
+--- a/src/java.base/unix/native/libjava/ProcessImpl_md.c
++++ b/src/java.base/unix/native/libjava/ProcessImpl_md.c
+@@ -51,6 +51,18 @@
+ #include "childproc.h"
+ #include "childproc_errorcodes.h"
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++/* tvOS has no way to start a process: fail as if there were none to spare */
++#if defined(__APPLE__) && TARGET_OS_TV
++#define fork() (errno = ENOTSUP, -1)
++#define posix_spawn(pid, path, actions, attr, argv, env) (*(pid) = -1, ENOTSUP)
++#define posix_spawn_file_actions_init(actions) 0
++#define posix_spawn_file_actions_adddup2(actions, from, to) 0
++#define posix_spawn_file_actions_addinherit_np(actions, fd) 0
++#endif
++
+ /*
+  *
+  * When starting a child on Unix, we need to do three things:
+--- a/src/java.base/unix/native/libjava/childproc.c
++++ b/src/java.base/unix/native/libjava/childproc.c
+@@ -40,6 +40,14 @@
+ #include "childproc_errorcodes.h"
+ #include "jni_util.h"
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++/* tvOS has no way to start a process: fail as if there were none to spare */
++#if defined(__APPLE__) && TARGET_OS_TV
++#define execvp(file, argv) (errno = ENOTSUP, -1)
++#endif
++
+ const char * const *parentPathv;
+ 
+ #ifdef DEBUG
+--- a/src/java.base/unix/native/libjli/java_md.c
++++ b/src/java.base/unix/native/libjli/java_md.c
+@@ -37,6 +37,15 @@
+ #include <sys/types.h>
+ #include "manifest_info.h"
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++/* tvOS has no way to start a process: fail as if there were none to spare */
++#if defined(__APPLE__) && TARGET_OS_TV
++#define execv(path, argv) (errno = ENOTSUP, -1)
++#define execve(path, argv, env) (errno = ENOTSUP, -1)
++#endif
++
+ 
+ #define JVM_DLL "libjvm.so"
+ #define JAVA_DLL "libjava.so"
+--- a/src/jdk.jdwp.agent/unix/native/libjdwp/exec_md.c
++++ b/src/jdk.jdwp.agent/unix/native/libjdwp/exec_md.c
+@@ -35,6 +35,15 @@
+ #include "util.h"
+ #include "error_messages.h"
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++/* tvOS has no way to start a process: fail as if there were none to spare */
++#if defined(__APPLE__) && TARGET_OS_TV
++#define fork() (errno = ENOTSUP, -1)
++#define execvp(file, argv) (errno = ENOTSUP, -1)
++#endif
++
+ static char *skipWhitespace(char *p) {
+     while ((*p != '\0') && isspace((unsigned char) *p)) {
+         p++;

@@ -3,7 +3,8 @@ DEPS = ../../Makefile.include OPENJDK-VERSION Makefile package.sh ../../download
                                   001-ios-port.patch \
                                   002-ios-in-process.patch \
                                   003-ios-desktop.patch \
-                                  004-zero-apple-arguments.patch
+                                  004-zero-apple-arguments.patch \
+                                  005-tvos.patch
 
 # The Java VM for BD-J menus: Zero, as iOS and tvOS allow no generated code, in one static library
 
@@ -52,6 +53,7 @@ all: .installed-$(PLATFORM)
 	cd $(PLATFORM); patch -p1 -i ../002-ios-in-process.patch
 	cd $(PLATFORM); patch -p1 -i ../003-ios-desktop.patch
 	cd $(PLATFORM); patch -p1 -i ../004-zero-apple-arguments.patch
+	cd $(PLATFORM); patch -p1 -i ../005-tvos.patch
 # java.desktop wants the headers of CUPS, which only the macOS SDK has
 	mkdir -p $(PLATFORM)/build/cups
 	ln -s "$$(xcrun --sdk macosx --show-sdk-path)/usr/include/cups" $(PLATFORM)/build/cups/cups

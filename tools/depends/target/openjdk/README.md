@@ -9,6 +9,7 @@ OpenJDK as a static library for iOS and tvOS, so that Blu-rays with Java
   libbluray draws menus into an image.
 - `004-zero-apple-arguments.patch` fixes native calls with more than eight
   arguments. OpenJDK has the bug too.
+- `005-tvos.patch` makes starting a process fail, as tvOS has no calls for it.
 
 `package.sh` merges the static libraries into `libjava-all.a` and packs the
 classes into one image. `../../native/temurin` is the JDK that all this is built
