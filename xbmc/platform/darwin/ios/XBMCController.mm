@@ -562,7 +562,7 @@ public:
   }
 }
 //--------------------------------------------------------------
-- (id)initWithFrame:(CGRect)frame withScreen:(UIScreen *)screen
+- (id)initWithWindowScene:(UIWindowScene*)windowScene
 {
   PRINT_SIGNATURE();
   m_screenIdx = 0;
@@ -575,9 +575,8 @@ public:
   m_isPlayingBeforeInactive = NO;
   m_bgTask = UIBackgroundTaskInvalid;
 
-  m_window = [[UIWindow alloc] initWithFrame:frame];
+  m_window = [[UIWindow alloc] initWithWindowScene:windowScene];
   [m_window setRootViewController:self];
-  m_window.screen = screen;
   /* Turn off autoresizing */
   m_window.autoresizingMask = 0;
   m_window.autoresizesSubviews = NO;

@@ -16,9 +16,6 @@
 #import <AVFoundation/AVAudioSession.h>
 
 @implementation XBMCApplicationDelegate
-{
-  XBMCController* m_xbmcController;
-}
 
 // - iOS6 rotation API - will be called on iOS7 runtime!--------
 // - on iOS7 first application is asked for supported orientation
@@ -29,50 +26,11 @@
   return [[window rootViewController] supportedInterfaceOrientations];
 }
 
-- (void)applicationWillResignActive:(UIApplication *)application
-{
-  PRINT_SIGNATURE();
-
-  [m_xbmcController pauseAnimation];
-  [m_xbmcController becomeInactive];
-}
-
-- (void)applicationDidBecomeActive:(UIApplication *)application
-{
-  PRINT_SIGNATURE();
-
-  [m_xbmcController resumeAnimation];
-  [m_xbmcController enterForeground];
-}
-
-- (void)applicationDidEnterBackground:(UIApplication *)application
-{
-  PRINT_SIGNATURE();
-
-  if (application.applicationState == UIApplicationStateBackground)
-  {
-    // the app is turn into background, not in by screen lock which has app state inactive.
-    [m_xbmcController enterBackground];
-  }
-}
-
 - (void)applicationWillTerminate:(UIApplication *)application
 {
   PRINT_SIGNATURE();
 
-  [m_xbmcController stopAnimation];
-}
-
-- (void)applicationWillEnterForeground:(UIApplication *)application
-{
-  PRINT_SIGNATURE();
-}
-
-- (BOOL)application:(UIApplication*)app
-            openURL:(NSURL*)url
-            options:(NSDictionary<UIApplicationOpenURLOptionsKey, id>*)options
-{
-  return NO;
+  [g_xbmcController stopAnimation];
 }
 
 - (void)screenDidConnect:(NSNotification *)aNotification
@@ -108,10 +66,6 @@
   PRINT_SIGNATURE();
 
   [[UIDevice currentDevice] setBatteryMonitoringEnabled:YES];
-  UIScreen *currentScreen = [UIScreen mainScreen];
-
-  m_xbmcController = [[XBMCController alloc] initWithFrame: [currentScreen bounds] withScreen:currentScreen];
-  [m_xbmcController startAnimation];
   [self registerScreenNotifications:YES];
 
   NSError *err = nil;
@@ -165,6 +119,51 @@
 - (void)rightPressed
 {
   [g_xbmcController sendKey:XBMCK_RIGHT];
+}
+
+@end
+
+@implementation XBMCSceneDelegate
+{
+  XBMCController* m_xbmcController;
+}
+
+- (void)scene:(UIScene*)scene
+    willConnectToSession:(UISceneSession*)session
+                 options:(UISceneConnectionOptions*)connectionOptions
+{
+  PRINT_SIGNATURE();
+
+  m_xbmcController =
+      [[XBMCController alloc] initWithWindowScene:static_cast<UIWindowScene*>(scene)];
+  [m_xbmcController startAnimation];
+}
+
+- (void)sceneWillResignActive:(UIScene*)scene
+{
+  PRINT_SIGNATURE();
+
+  [m_xbmcController pauseAnimation];
+  [m_xbmcController becomeInactive];
+}
+
+- (void)sceneDidBecomeActive:(UIScene*)scene
+{
+  PRINT_SIGNATURE();
+
+  [m_xbmcController resumeAnimation];
+  [m_xbmcController enterForeground];
+}
+
+- (void)sceneDidEnterBackground:(UIScene*)scene
+{
+  PRINT_SIGNATURE();
+
+  if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground)
+  {
+    // the app is turn into background, not in by screen lock which has app state inactive.
+    [m_xbmcController enterBackground];
+  }
 }
 
 @end
