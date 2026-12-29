@@ -15,6 +15,9 @@
     </category>
     <category id="discs">
       <group id="2">
+        <setting id="bluray.playerregion">
+          <default>2</default> <!-- region B -->
+        </setting>
         <setting id="disc.playback">
           <default>2</default> <!-- show disc menu -->
         </setting>
