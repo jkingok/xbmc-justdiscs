@@ -4,7 +4,7 @@ option(JUSTDISCS_MINIMAL "Default to the minimal JustDiscs feature set?" ON)
 if(JUSTDISCS_MINIMAL)
   # Masters are decrypted ISOs; no CSS.
   set(ENABLE_DVDCSS OFF CACHE BOOL "Enable libdvdcss support?")
-  # Blu-ray with HDMV menus. BD-J menus need a Java VM, which isn't bundled.
+  # Blu-ray with its menus
   set(ENABLE_BLURAY ON CACHE STRING "Enable Bluray?")
   # Needed by libbluray, and to tell a Blu-ray image from a DVD one.
   set(ENABLE_UDFREAD ON CACHE STRING "Enable Udfread?")
@@ -59,4 +59,10 @@ if(JUSTDISCS_DVD_FFMPEG)
 --enable-decoder=h264,hevc,vc1,pcm_bluray,truehd,mlp,pgssub \
 --enable-parser=h264,hevc,vc1,mlp")
   endif()
+endif()
+
+# BD-J menus: with a Java VM from depends, also build libbluray's jars, with the JDK from depends
+if(EXISTS ${DEPENDS_PATH}/share/openjdk/libjava-all.a)
+  set(ENABLE_BLURAY_JAR ON)
+  set(JAVA_HOME ${NATIVEPREFIX}/share/temurin)
 endif()

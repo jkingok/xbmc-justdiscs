@@ -99,7 +99,11 @@ unset(_addons)
 # Java VM for BD-J menus, from tools/depends/target/openjdk. It can't be loaded at run time,
 # so it is linked in. java.home is lib in the app, and libbluray's two jars go next to it.
 set(_java ${DEPENDS_PATH}/share/openjdk)
-if(EXISTS ${_java}/libjava-all.a AND TARGET Extras::BlurayBDJ)
+if(EXISTS ${_java}/libjava-all.a AND TARGET ${APP_NAME_LC}::Bluray)
+  if(NOT TARGET Extras::BlurayBDJ)
+    message(FATAL_ERROR "libbluray was built without its jars. Remove it from ${DEPENDS_PATH}, "
+                        "and CMake builds it again.")
+  endif()
   target_link_options(${APP_NAME_LC} PRIVATE "LINKER:-force_load,${_java}/libjava-all.a"
                                              "LINKER:-export_dynamic")
   set_property(TARGET ${APP_NAME_LC} APPEND PROPERTY LINK_DEPENDS ${_java}/libjava-all.a)

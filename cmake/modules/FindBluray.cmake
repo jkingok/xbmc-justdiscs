@@ -44,7 +44,9 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
           # for path based on the found version in the find_package(Java) call.
           # This avoids the issue when the java binary is found in /usr/bin, as apple has
           # potential helpers that dont necessarily stem from JAVA_HOME env vars
-          if(CMAKE_HOST_APPLE)
+          if(JAVA_HOME)
+            set(java_homepath ${JAVA_HOME})
+          elseif(CMAKE_HOST_APPLE)
             execute_process(COMMAND /usr/libexec/java_home -v ${Java_VERSION}
                             ERROR_QUIET
                             OUTPUT_VARIABLE java_homepath
