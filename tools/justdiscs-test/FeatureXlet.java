@@ -214,6 +214,26 @@ public class FeatureXlet extends HComponent implements Xlet, Runnable {
                 return "write, read, delete";
             }
         });
+        check("a file on the disc", new Check() {
+            public String run() throws Exception {
+                FileInputStream in = new FileInputStream(System.getProperty("bluray.vfs.root") +
+                                                         "/BDMV/index.bdmv");
+                int value = in.read();
+                in.close();
+                expect(value == 'I', "read " + value);
+                return "index.bdmv";
+            }
+        });
+        check("ending the player", new Check() {
+            public String run() {
+                try {
+                    System.exit(1);
+                } catch (SecurityException e) {
+                    return "denied";
+                }
+                throw new IllegalStateException("not denied");
+            }
+        });
         check("timers", new Check() {
             private int count;
 

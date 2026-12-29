@@ -1,0 +1,105 @@
+--- a/src/libbluray/bdj/java/org/videolan/BDJClassFileTransformer.java
++++ b/src/libbluray/bdj/java/org/videolan/BDJClassFileTransformer.java
+@@ -103,6 +103,86 @@
+         return r;
+     }
+ 
++    /*
++     * Make calls that end the Java VM (and the player with it) throw a SecurityException,
++     * as BDJSecurityManager does. Returns null if the class has no such calls.
++     */
++    public byte[] denyExit(byte[] b)
++    {
++        try {
++            ClassReader cr = new ClassReader(b);
++            ClassWriter cw = new ClassWriter(cr, 0);
++            ExitClassVisitor cv = new ExitClassVisitor(cw);
++            cr.accept(cv, 0);
++            if (cv.found) {
++                logger.info("Denying exit in " + cr.getClassName());
++                return cw.toByteArray();
++            }
++        } catch (Exception e) {
++            logger.error("Failed looking for exit calls: " + e);
++        }
++        return null;
++    }
++
++    private static final class ExitClassVisitor extends ClassVisitor {
++        private static final String DENY = "videolan$denyExit";
++        private static final String STATIC_DESC = "(I)V";
++        private static final String RUNTIME_DESC = "(Ljava/lang/Runtime;I)V";
++
++        private String className;
++        boolean found;
++
++        ExitClassVisitor(ClassVisitor cv) {
++            super(Opcodes.ASM4, cv);
++        }
++
++        public void visit(int version, int access, String name, String signature,
++                          String superName, String[] interfaces) {
++            className = name;
++            super.visit(version, access, name, signature, superName, interfaces);
++        }
++
++        public MethodVisitor visitMethod(int access, String name, String desc,
++                                         String signature, String[] exceptions) {
++            MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
++            return new MethodVisitor(Opcodes.ASM4, mv) {
++                public void visitMethodInsn(int opcode, String owner, String name, String desc) {
++                    boolean system = owner.equals("java/lang/System") && name.equals("exit");
++                    boolean runtime = owner.equals("java/lang/Runtime") &&
++                        (name.equals("exit") || name.equals("halt"));
++                    if (system || runtime) {
++                        found = true;
++                        super.visitMethodInsn(Opcodes.INVOKESTATIC, className, DENY,
++                                              system ? STATIC_DESC : RUNTIME_DESC);
++                    } else {
++                        super.visitMethodInsn(opcode, owner, name, desc);
++                    }
++                }
++            };
++        }
++
++        public void visitEnd() {
++            if (found) {
++                addDeny(STATIC_DESC, 1);
++                addDeny(RUNTIME_DESC, 2);
++            }
++            super.visitEnd();
++        }
++
++        private void addDeny(String desc, int locals) {
++            MethodVisitor mv = super.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, DENY, desc, null, null);
++            mv.visitCode();
++            mv.visitTypeInsn(Opcodes.NEW, "java/lang/SecurityException");
++            mv.visitInsn(Opcodes.DUP);
++            mv.visitLdcInsn("exit denied");
++            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/SecurityException", "<init>",
++                               "(Ljava/lang/String;)V");
++            mv.visitInsn(Opcodes.ATHROW);
++            mv.visitMaxs(3, locals);
++            mv.visitEnd();
++        }
++    }
++
+     private static final class MyClassVisitor extends ClassVisitor {
+         public MyClassVisitor(ClassVisitor cv) {
+             super(Opcodes.ASM4, cv);
+--- a/src/libbluray/bdj/java/org/videolan/BDJClassLoader.java
++++ b/src/libbluray/bdj/java/org/videolan/BDJClassLoader.java
+@@ -265,6 +265,13 @@
+             }
+         }
+ 
++        if (System.getSecurityManager() == null) {
++            byte[] b = loadClassCode(name);
++            b = new BDJClassFileTransformer().denyExit(b);
++            if (b != null)
++                return defineClass(b, 0, b.length);
++        }
++
+         try {
+             return super.findClass(name);
+ 

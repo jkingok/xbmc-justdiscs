@@ -1,0 +1,25 @@
+--- a/src/libbluray/bdj/java/org/videolan/BDJLoader.java
++++ b/src/libbluray/bdj/java/org/videolan/BDJLoader.java
+@@ -116,7 +116,7 @@
+     }
+ 
+     /* called by BDJSecurityManager */
+-    protected static void accessFile(String file) {
++    public static void accessFile(String file) {
+         VFSCache localCache = vfsCache;
+         if (localCache != null) {
+             localCache.accessFile(file);
+--- a/src/libbluray/bdj/java/java/io/BDFileSystem.java
++++ b/src/libbluray/bdj/java/java/io/BDFileSystem.java
+@@ -237,6 +237,11 @@
+     }
+ 
+     public boolean isInvalid(File f) {
++        if (booted && System.getSecurityManager() == null) {
++            /* called before a file is used, so this is the place to cache it from the disc */
++            BDJLoader.accessFile(f.getPath());
++        }
++
+         boolean res = false;
+         try {
+             Method m = fs.getClass().getDeclaredMethod("isInvalid", new Class[] { File.class });
