@@ -23,14 +23,22 @@ first run (ffmpeg, plus mkisofs or macOS hdiutil).
 
 Without `--app` it drives a player already running on this computer, such as a
 Linux build. That player needs "Blu-ray playback mode" set to "Show Blu-ray
-menu", which is the default on tvOS only.
+menu", which is the default on tvOS and iOS only.
 
 A depends prefix built before Blu-ray was enabled needs libxml2 and a new
 FFmpeg: run `make -C tools/depends/target libxml2`, then configure once with
 `-DENABLE_INTERNAL_FFMPEG=ON`.
 
-BD-J menus need a Java VM, so they can't work on tvOS. Kodi plays the longest
-title of such a disc instead.
+BD-J menus need a Java VM, so they can't work on tvOS or iOS yet. Kodi plays
+the longest title of such a disc instead. To test them on a computer, author
+the same disc with a Java menu (`MenuXlet.java`) and pass it with `--iso`:
+
+```sh
+./make_test_bluray.py --bdj PATH/libbluray-j2se-<version>.jar bdj.iso
+```
+
+The player needs both libbluray jars (`LIBBLURAY_CP`), Java 23 or older
+(`JAVA_HOME`), and a libbluray built with FreeType.
 
 ## Feature cull
 

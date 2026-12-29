@@ -11,16 +11,21 @@ ffmpeg makes the streams. The menu (an IGS stream) and the disc's navigation
 files (index, MovieObject, playlists, clip information) are written here, as
 no free authoring tool writes HDMV menus.
 
-Needs ffmpeg with libx264, and mkisofs/genisoimage or macOS's hdiutil.
+With --bdj the menu is a Java one instead (MenuXlet.java), compiled against
+libbluray's libbluray-j2se-<version>.jar.
 
-Usage: make_test_bluray.py [DiscRevival-BD-Test.iso]
+Needs ffmpeg with libx264, and mkisofs/genisoimage or macOS's hdiutil. --bdj
+also needs a JDK that can compile for Java 8.
+
+Usage: make_test_bluray.py [--bdj LIBBLURAY_JAR] [DiscRevival-BD-Test.iso]
 """
+import argparse
 import os
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
+import zipfile
 
 W, H = 1920, 1080
 FPS = "24000/1001"
@@ -308,12 +313,15 @@ class Clip:
 
 # --- Disc -------------------------------------------------------------------
 
-def index_bdmv():
+def index_bdmv(bdj):
     def hdmv(playback, obj):
         return u32(1 << 30) + u16(playback << 14) + u16(obj) + bytes(4)
 
     # First play and the top menu are object 0; titles 1 and 2 are objects 1 and 2.
     body = hdmv(1, 0) + hdmv(1, 0) + u16(2) + hdmv(0, 1) + hdmv(0, 2)
+    if bdj:  # the same interactive BD-J object everywhere
+        obj = u32(2 << 30) + u16(3 << 14) + b"00000" + bytes(1)
+        body = obj * 2 + u16(2) + obj * 2
     app = u32(34) + bytes([0, 6 << 4 | RATE_CODE]) + bytes(32)
     return b"INDX0200" + u32(78) + u32(0) + bytes(24) + app + u32(len(body)) + body
 
@@ -327,6 +335,35 @@ def movie_objects():
     return b"MOBJ0200" + u32(0) + bytes(28) + u32(len(body)) + body
 
 
+def bdjo():
+    """A BD-J object that starts MenuXlet from 00000.jar."""
+    def string(v):
+        return (u8(len(v)) + v).ljust(len(v) + 2 & ~1, b"\0")
+
+    terminal = b"*****" + u8(1 << 4) + bytes(4)
+    cache = u8(1) + bytes(1) + u8(1) + b"00000" + b"*.*" + bytes(3)
+    playlists = u32(1 << 20)  # access to all
+    name = b"eng" + u8(4) + b"Menu"
+    app = (u8(1) + u8(1 << 4) + u32(0x7FFF0001) + u16(0x4000) + bytes(10) +
+           u16(1 << 12) + u16(1) + bytes([1, 0, 0, 0]) + u8(128) + u8(3 << 4) +
+           u16(len(name)) + name + string(b"") + u16(0) + string(b"00000") + string(b"") +
+           string(b"MenuXlet") + string(b""))
+    body = b"".join(u32(len(b)) + b for b in (terminal, cache, playlists, u8(1) + bytes(1) + app))
+    return b"BDJO0200" + bytes(40) + body + u32(0) + u16(1) + b"." + bytes(1)
+
+
+def menu_jar(tmp, libbluray_jar):
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MenuXlet.java")
+    classes, jar = os.path.join(tmp, "classes"), os.path.join(tmp, "menu.jar")
+    subprocess.run(["javac", "-nowarn", "-Xlint:-options", "--release", "8", "-cp", libbluray_jar,
+                    "-d", classes, source], check=True)
+    with zipfile.ZipFile(jar, "w") as z:
+        for name in sorted(os.listdir(classes)):
+            z.write(os.path.join(classes, name), name)
+    with open(jar, "rb") as f:
+        return f.read()
+
+
 def write(root, rel, data):
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -335,7 +372,11 @@ def write(root, rel, data):
 
 
 def main():
-    out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "DiscRevival-BD-Test.iso")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bdj", metavar="LIBBLURAY_JAR")
+    ap.add_argument("iso", nargs="?", default="DiscRevival-BD-Test.iso")
+    a = ap.parse_args()
+    out = os.path.abspath(a.iso)
     size = f"size={W}x{H}:rate={FPS}"
     with tempfile.TemporaryDirectory() as tmp:
         labels = "".join(text(b, BTN_Y + i * BTN_STEP + 35) for i, b in enumerate(BUTTONS))
@@ -357,8 +398,11 @@ def main():
                  (Clip(ts[2], [video, audio[0]]), 20, [0], 0)]
 
         root = os.path.join(tmp, "disc")
+        if a.bdj:
+            write(root, "BDMV/JAR/00000.jar", menu_jar(tmp, a.bdj))
+            write(root, "BDMV/BDJO/00000.bdjo", bdjo())
         for prefix in ("BDMV", "BDMV/BACKUP"):
-            write(root, f"{prefix}/index.bdmv", index_bdmv())
+            write(root, f"{prefix}/index.bdmv", index_bdmv(a.bdj))
             write(root, f"{prefix}/MovieObject.bdmv", movie_objects())
             for i, (clip, seconds, marks, still) in enumerate(clips):
                 write(root, f"{prefix}/PLAYLIST/{i:05}.mpls", clip.mpls(f"{i:05}", seconds, marks, still))

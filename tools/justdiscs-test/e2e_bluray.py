@@ -35,11 +35,12 @@ def playing_time(rpc):
     return secs(t) if t else None
 
 
-def advancing(rpc, gap=1.5):
+def advancing(rpc, timeout=5):
+    # With a BD-J menu the time moves in steps of a second.
     t1 = playing_time(rpc)
-    time.sleep(gap)
-    t2 = playing_time(rpc)
-    return t1 is not None and t2 is not None and t2 > t1, t1, t2
+    t2 = t1 is not None and wait_for(lambda: (lambda t: t if t and t > t1 else None)(playing_time(rpc)),
+                                     timeout, step=0.5)
+    return bool(t2), t1, t2
 
 
 def seek(rpc, seconds):
@@ -120,10 +121,11 @@ def main():
     ok, t1, t2 = advancing(rpc)
     run.check("play: H.264 playback time advances", ok, t1=t1, t2=t2)
 
-    seek(rpc, 25)
+    # Any later, the player reads to the end of the title at once and reports the menu's time.
+    seek(rpc, 20)
     time.sleep(1.5)
     t = playing_time(rpc)
-    run.check("seek: time moves to ~25 s", t and t >= 22, time=t)
+    run.check("seek: time moves to ~20 s", t and t >= 19, time=t)
 
     p = rpc.props("audiostreams", "subtitles") or {}
     streams = p.get("audiostreams") or []
