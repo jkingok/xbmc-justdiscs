@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <includes>
+	<include name="DiscdDrive">
+		<control type="group">
+			<height>70</height>
+			<visible>!String.IsEmpty(Window(Home).Property(Discd.$PARAM[number].Status))</visible>
+			<control type="label">
+				<height>36</height>
+				<font>font12</font>
+				<label>$INFO[Window(Home).Property(Discd.$PARAM[number].Disc)]</label>
+				<shadowcolor>text_shadow</shadowcolor>
+			</control>
+			<control type="label">
+				<top>36</top>
+				<height>32</height>
+				<font>font12</font>
+				<textcolor>grey</textcolor>
+				<label>$INFO[Window(Home).Property(Discd.$PARAM[number].Status)]</label>
+				<shadowcolor>text_shadow</shadowcolor>
+			</control>
+		</control>
+	</include>
 	<include name="WidgetGroupListCommon">
 		<orientation>vertical</orientation>
 		<height>100%</height>
