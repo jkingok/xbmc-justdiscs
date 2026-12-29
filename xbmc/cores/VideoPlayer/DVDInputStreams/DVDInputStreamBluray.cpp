@@ -158,10 +158,10 @@ bool CDVDInputStreamBluray::Open()
     root = url.GetHostName();
     filename = URIUtils::GetFileName(url.GetFileName());
 
-    // Check whether disc is AACS protected
+    // Check whether disc is AACS protected (libbluray can't open an image in disc mode)
     CURL url2(root);
     CFileItem item(url2, false);
-    openDisc = VIDEO::IsProtectedBlurayDisc(item);
+    openDisc = !url2.IsProtocol("udf") && VIDEO::IsProtectedBlurayDisc(item);
 
     // check for a menu call for an image file
     if (StringUtils::EqualsNoCase(filename, "menu") &&
@@ -329,14 +329,19 @@ bool CDVDInputStreamBluray::Open()
   else
     CLog::Log(LOGERROR, "CDVDInputStreamBluray::Open - BluRay not detected");
 
-  if (disc_info->aacs_detected && !disc_info->aacs_handled)
+  // An image decrypted in place still has its AACS and BD+ files, so its streams may be clear.
+  // libbluray raises BD_EVENT_ENCRYPTED if they are scrambled after all.
+  const bool mayBeDecrypted =
+      !disc_info->aacs_handled && (openStream || URIUtils::IsProtocol(root, "udf"));
+
+  if (disc_info->aacs_detected && !disc_info->aacs_handled && !mayBeDecrypted)
   {
     CLog::Log(LOGERROR, "CDVDInputStreamBluray::Open - Media stream scrambled/encrypted with AACS");
     NotifyPlayer(nullptr, BD_EVENT_ENC_ERROR);
     return false;
   }
 
-  if (disc_info->bdplus_detected && !disc_info->bdplus_handled)
+  if (disc_info->bdplus_detected && !disc_info->bdplus_handled && !mayBeDecrypted)
   {
     CLog::Log(LOGERROR, "CDVDInputStreamBluray::Open - Media stream scrambled/encrypted with BD+");
     NotifyPlayer(nullptr, BD_EVENT_ENC_ERROR);
@@ -1634,8 +1639,9 @@ void CDVDInputStreamBluray::SetupPlayerSettings()
 
 bool CDVDInputStreamBluray::OpenStream(CFileItem &item)
 {
-  m_pstream = std::make_unique<CDVDInputStreamFile>(
-      item, XFILE::READ_TRUNCATED | XFILE::READ_BITRATE | XFILE::READ_NO_CACHE);
+  // Not READ_TRUNCATED: libbluray skips a unit it gets only part of
+  m_pstream =
+      std::make_unique<CDVDInputStreamFile>(item, XFILE::READ_BITRATE | XFILE::READ_NO_CACHE);
 
   if (!m_pstream->Open())
   {
