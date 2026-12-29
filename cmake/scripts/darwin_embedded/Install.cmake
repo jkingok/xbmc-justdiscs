@@ -96,6 +96,37 @@ if(ENABLE_XCODE_ADDONBUILD)
 endif()
 unset(_addons)
 
+# Java VM for BD-J menus. iOS can't load one at run time, so it is linked in. The folder
+# holds libjava-all.a, its java.home as lib, and libbluray's two jars.
+set(JAVA_RUNTIME_DIR "" CACHE PATH "Static Java runtime to put in the app (iOS only)")
+if(JAVA_RUNTIME_DIR AND NOT CORE_PLATFORM_NAME_LC STREQUAL tvos)
+  target_link_options(${APP_NAME_LC} PRIVATE "LINKER:-force_load,${JAVA_RUNTIME_DIR}/libjava-all.a"
+                                             "LINKER:-export_dynamic")
+  set_property(TARGET ${APP_NAME_LC} APPEND PROPERTY LINK_DEPENDS ${JAVA_RUNTIME_DIR}/libjava-all.a)
+  file(GLOB _bdj_jars ${JAVA_RUNTIME_DIR}/libbluray-*.jar)
+  add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${JAVA_RUNTIME_DIR}/lib $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_bdj_jars} $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>)
+  unset(_bdj_jars)
+  # The fonts libbluray draws a menu's text with when the disc brings none
+  set(_bdj_fonts)
+  foreach(_font Sans:media/Fonts/arial Bright:media/Fonts/arial
+                Typewriter:addons/skin.estuary/fonts/NotoMono-Regular)
+    string(REPLACE ":" ";" _font ${_font})
+    list(GET _font 0 _lucida)
+    list(GET _font 1 _file)
+    foreach(_style Regular DemiBold Bold Italic Oblique DemiItalic DemiOblique BoldOblique)
+      list(APPEND _bdj_fonts COMMAND ${CMAKE_COMMAND} -E create_symlink
+           ../../../AppData/AppHome/${_file}.ttf
+           $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib/lib/fonts/Lucida${_lucida}${_style}.ttf)
+    endforeach()
+  endforeach()
+  add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib/lib/fonts
+      ${_bdj_fonts})
+  unset(_bdj_fonts)
+endif()
+
 add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
     COMMAND "ACTION=build"
             "APP_NAME=${APP_NAME}"
