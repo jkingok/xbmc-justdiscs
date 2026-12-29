@@ -11,20 +11,21 @@ if(ENABLE_TOPSHELF)
   list(APPEND ARCH_DEFINES -DHAS_TVOS_TOPSHELF)
 endif()
 
-# JustDiscs: a DVD-ISO-over-HTTP player. These only pre-seed the cache, so any
-# of them can still be turned back on with -DENABLE_<NAME>=ON for bisecting.
+# JustDiscs: a DVD and Blu-ray ISO-over-HTTP player. These only pre-seed the
+# cache, so any of them can still be changed with -DENABLE_<NAME>= for bisecting.
 option(JUSTDISCS_MINIMAL "Default to the minimal JustDiscs feature set?" ON)
 if(JUSTDISCS_MINIMAL)
   # Masters are decrypted ISOs; no CSS.
   set(ENABLE_DVDCSS OFF CACHE BOOL "Enable libdvdcss support?")
-  # DVD only, from HTTP: no Blu-ray, optical drives or other network filesystems.
-  set(ENABLE_BLURAY OFF CACHE STRING "Enable Bluray?")
+  # Blu-ray with HDMV menus. BD-J menus need a Java VM, which tvOS doesn't have.
+  set(ENABLE_BLURAY ON CACHE STRING "Enable Bluray?")
+  # Needed by libbluray, and to tell a Blu-ray image from a DVD one.
+  set(ENABLE_UDFREAD ON CACHE STRING "Enable Udfread?")
+  # Discs come from HTTP: no optical drives or other network filesystems.
   set(ENABLE_OPTICAL OFF CACHE BOOL "Enable optical support?")
   set(ENABLE_NFS OFF CACHE STRING "Enable NFS?")
   set(ENABLE_SMBCLIENT OFF CACHE STRING "Enable SmbClient?")
   set(ENABLE_UPNP OFF CACHE BOOL "Enable UPnP support?")
-  # libdvdread reads the disc's UDF itself; libudfread is only ISO browsing.
-  set(ENABLE_UDFREAD OFF CACHE STRING "Enable Udfread?")
   # No shared MySQL/MariaDB library database.
   set(ENABLE_MARIADBCLIENT OFF CACHE STRING "Enable MariaDBClient?")
   set(ENABLE_MYSQLCLIENT OFF CACHE STRING "Enable MySqlClient?")
@@ -50,10 +51,10 @@ if(JUSTDISCS_MINIMAL)
   # Kept on purpose: MicroHttpd (JSON-RPC over HTTP), MDNS (zeroconf discovery).
 endif()
 
-# FFmpeg cut down to DVD-Video formats plus what the GUI, sounds and video
-# filters use. Needs -DENABLE_INTERNAL_FFMPEG=ON to rebuild an FFmpeg that is
-# already installed in the depends prefix.
-option(JUSTDISCS_DVD_FFMPEG "Build FFmpeg with only the components DVD playback needs?" ON)
+# FFmpeg cut down to DVD-Video and Blu-ray formats plus what the GUI, sounds
+# and video filters use. Needs -DENABLE_INTERNAL_FFMPEG=ON to rebuild an FFmpeg
+# that is already installed in the depends prefix.
+option(JUSTDISCS_DVD_FFMPEG "Build FFmpeg with only the components disc playback needs?" ON)
 if(JUSTDISCS_DVD_FFMPEG)
   set(FFMPEG_EXTRA_FLAGS
       "--disable-everything --enable-protocol=file \
@@ -64,4 +65,11 @@ if(JUSTDISCS_DVD_FFMPEG)
 --enable-encoder=ac3,eac3,mjpeg,png \
 --enable-bsf=extract_extradata \
 --enable-filter=buffer,buffersink,abuffer,abuffersink,atempo,aresample,aformat,format,scale,bwdif,yadif,transpose,hflip,vflip")
+  if(NOT DEFINED ENABLE_BLURAY OR ENABLE_BLURAY)
+    string(APPEND FFMPEG_EXTRA_FLAGS
+           " --enable-demuxer=mpegts \
+--enable-hwaccel=h264_videotoolbox,hevc_videotoolbox \
+--enable-decoder=h264,hevc,vc1,pcm_bluray,truehd,mlp,pgssub \
+--enable-parser=h264,hevc,vc1,mlp")
+  endif()
 endif()

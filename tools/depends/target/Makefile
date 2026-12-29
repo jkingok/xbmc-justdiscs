@@ -44,10 +44,10 @@ ifeq ($(OS),darwin_embedded)
     EXCLUDED_DEPENDS += libshairplay libplist
     # JustDiscs: HTTP only, so no SMB client
     EXCLUDED_DEPENDS += samba
-    # JustDiscs: no Python or Blu-ray; these are only used by them
+    # JustDiscs: no Python; these are only used by it
     ifneq ($(JUSTDISCS_PYTHON),yes)
       EXCLUDED_DEPENDS += python3 pythonmodule-pil pythonmodule-pycryptodome \
-                          libffi libjpeg-turbo libpng libxml2 xz gettext
+                          libffi libjpeg-turbo libpng xz gettext
     endif
   endif
   DEPENDS += darwin-embedded-entitlements

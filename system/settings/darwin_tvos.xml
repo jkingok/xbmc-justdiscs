@@ -89,6 +89,11 @@
       </group>
     </category>
     <category id="discs">
+      <group id="2" label="14234">
+        <setting id="disc.playback">
+          <default>2</default> <!-- show disc menu -->
+        </setting>
+      </group>
       <group id="3" label="620">
         <visible>false</visible>
       </group>
