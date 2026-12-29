@@ -536,6 +536,7 @@ bool CNetworkServices::OnSettingUpdate(const std::shared_ptr<CSetting>& setting,
 void CNetworkServices::Start()
 {
   StartZeroconf();
+  m_discdSources.Start();
   if (m_settings->GetBool(CSettings::SETTING_SERVICES_UPNP))
     StartUPnP();
   if (m_settings->GetBool(CSettings::SETTING_SERVICES_ESENABLED) && !StartEventServer())
@@ -589,6 +590,7 @@ void CNetworkServices::Stop(bool bWait)
   if (bWait)
   {
     StopUPnP(bWait);
+    m_discdSources.Stop();
     StopZeroconf();
     StopWebserver();
     StopRss();

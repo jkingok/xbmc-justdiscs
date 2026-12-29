@@ -410,6 +410,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_airplay._tcp</string>
+		<string>_discrevival._tcp</string>
 		<string>_http._tcp</string>
 		<string>_raop._tcp</string>
 		<string>_xbmc-events._udp</string>

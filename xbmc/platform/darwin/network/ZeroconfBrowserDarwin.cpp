@@ -53,11 +53,8 @@ namespace
             if (CDarwinUtils::CFStringRefToUTF8String(keys[idx], key))
             {
               recordMap.insert(
-                std::make_pair(
-                  key,
-                  std::string((const char *)CFDataGetBytePtr(values[idx]))
-                )
-              );
+                  std::make_pair(key, std::string((const char*)CFDataGetBytePtr(values[idx]),
+                                                  CFDataGetLength(values[idx]))));
             }
           }
         }
@@ -337,6 +334,10 @@ bool CZeroconfBrowserDarwin::doResolveService(CZeroconfBrowser::ZeroconfService 
     ret = CopyFirstIPv4Address(service, ip, port);
     fr_service.SetIP(ip);
     fr_service.SetPort(port);
+    std::string hostname;
+    CFStringRef target = CFNetServiceGetTargetHost(service);
+    if (target && CDarwinUtils::CFStringRefToUTF8String(target, hostname))
+      fr_service.SetHostname(hostname);
     //get txt-record list
     fr_service.SetTxtRecords(GetTxtRecords(service));
   }
