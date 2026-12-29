@@ -14,6 +14,7 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/BlurayCallback.h"
+#include "filesystem/CurlFile.h"
 #include "filesystem/File.h"
 #include "filesystem/SpecialProtocol.h"
 #include "language/LangInfo.h"
@@ -60,13 +61,22 @@ constexpr unsigned int MAX_CONSECUTIVE_READ_ERRORS{1000};
     others, so this comes from release.region ("B", "A/B") in the .disc.json next to the image */
 unsigned int ReadDiscRegions(const std::string& image)
 {
-  std::vector<uint8_t> json;
-  XFILE::CFile file;
-  if (file.LoadFile(URIUtils::ReplaceExtension(image, ".disc.json"), json) <= 0)
-    return 0;
+  const std::string path = URIUtils::ReplaceExtension(image, ".disc.json");
+  std::string json;
+  if (URIUtils::IsHTTP(path) || URIUtils::IsDAV(path))
+  {
+    // discd doesn't list this file, so CFile takes it as missing once the folder was browsed
+    XFILE::CCurlFile().Get(path, json);
+  }
+  else
+  {
+    std::vector<uint8_t> data;
+    XFILE::CFile().LoadFile(path, data);
+    json.assign(data.begin(), data.end());
+  }
 
   CVariant disc;
-  if (!CJSONVariantParser::Parse(std::string(json.begin(), json.end()), disc))
+  if (json.empty() || !CJSONVariantParser::Parse(json, disc))
     return 0;
 
   unsigned int regions = 0;
