@@ -1,0 +1,450 @@
+--- a/src/libbluray/bdj/java/java/awt/BDGraphicsBase.java
++++ b/src/libbluray/bdj/java/java/awt/BDGraphicsBase.java
+@@ -338,35 +338,12 @@
+             actualClip = rect;
+     }
+ 
+-    private int alphaBlend(int dest, int src) {
+-        int As = src >>> 24;
+-        if (As == 0)
+-            return dest;
+-        if (As == 255)
+-            return src;
+-        int Ad = (dest >>> 24);
+-        if (Ad == 0)
+-            return src;
+-        int R, G, B;
+-        R = ((src >>> 16) & 255) * As * 255;
+-        G = ((src >>> 8) & 255) * As * 255;
+-        B = (src & 255) * As * 255;
+-        Ad = Ad * (255 - As);
+-        As = As * 255 + Ad;
+-        R = (R + ((dest >>> 16) & 255) * Ad) / As;
+-        G = (G + ((dest >>> 8) & 255) * Ad) / As;
+-        B = (B + (dest & 255) * Ad) / As;
+-        R = Math.min(255, R);
+-        G = Math.min(255, G);
+-        B = Math.min(255, B);
+-        Ad = As / 255;
+-        Ad = Math.min(255, Ad);
+-        return (Ad << 24) | (R << 16) | (G << 8) | B;
+-    }
+-
+-    private int applyComposite(int rgb) {
+-        return ((int)((rgb >>> 24) * composite.getAlpha()) << 24) | (rgb & 0x00FFFFFF);
+-    }
++    /* The loops over pixels are native, they take too long in a JVM without JIT */
++    private static native void fillSpanN(int[] dst, int dstOffset, int length, int rgb, int rule, float alpha);
++    private static native void copySpanN(int[] dst, int dstOffset, int[] src, int srcOffset, int length,
++                                         boolean flipX, int rule, float alpha);
++    private static native void resizeLineN(int[] dst, int length, int[] src, int srcOffset, int srcStride,
++                                           float xRatio, float yDiff);
+ 
+     private void drawSpanN(int x, int y, int length, int rgb) {
+ 
+@@ -389,25 +366,7 @@
+             return;
+         }
+ 
+-        switch (composite.getRule()) {
+-            case AlphaComposite.CLEAR:
+-                for (int i = 0; i < length; i++) {
+-                    backBuffer[y * width + x + i] = 0;
+-                }
+-                break;
+-            case AlphaComposite.SRC:
+-                rgb = applyComposite(rgb);
+-                for (int i = 0; i < length; i++) {
+-                    backBuffer[y * width + x + i] = rgb;
+-                }
+-                break;
+-            case AlphaComposite.SRC_OVER:
+-                rgb = applyComposite(rgb);
+-                for (int i = 0; i < length; i++) {
+-                    backBuffer[y * width + x + i] = alphaBlend(backBuffer[y * width + x + i], rgb);
+-                }
+-                break;
+-        }
++        fillSpanN(backBuffer, y * width + x, length, rgb, composite.getRule(), composite.getAlpha());
+ 
+         dirty.add(rect);
+     }
+@@ -458,35 +417,7 @@
+             return;
+         }
+ 
+-        switch (composite.getRule()) {
+-            case AlphaComposite.CLEAR:
+-                for (int i = 0; i < length; i++) {
+-                    backBuffer[dstOffset + i] = 0;
+-                }
+-                break;
+-            case AlphaComposite.SRC:
+-                if (flipX) {
+-                    for (int i = 0; i < length; i++) {
+-                        backBuffer[dstOffset + length -1 - i] = applyComposite(src[srcOffset + i]);
+-                    }
+-                } else {
+-                    for (int i = 0; i < length; i++) {
+-                        backBuffer[dstOffset + i] = applyComposite(src[srcOffset + i]);
+-                    }
+-                }
+-                break;
+-            case AlphaComposite.SRC_OVER:
+-                if (flipX) {
+-                    for (int i = 0; i < length; i++) {
+-                        backBuffer[dstOffset + length -1 - i] = alphaBlend(backBuffer[dstOffset + length -1 - i], applyComposite(src[srcOffset + i]));
+-                    }
+-                } else {
+-                    for (int i = 0; i < length; i++) {
+-                        backBuffer[dstOffset + i] = alphaBlend(backBuffer[dstOffset + i], applyComposite(src[srcOffset + i]));
+-                    }
+-                }
+-                break;
+-        }
++        copySpanN(backBuffer, dstOffset, src, srcOffset, length, flipX, composite.getRule(), composite.getAlpha());
+ 
+         dirty.add(rect);
+     }
+@@ -509,8 +440,7 @@
+ 
+     private void drawGlyph(int[] rgbArray, int x0, int y0, int w, int h) {
+         for (int y = 0; y < h; y++)
+-            for (int x = 0; x < w; x++)
+-                drawPoint(x + x0, y + y0, rgbArray[y * w + x]);
++            drawSpan(x0, y + y0, w, rgbArray, y * w, false);
+     }
+ 
+     private void drawPoint(int x, int y, int rgb) {
+@@ -1424,84 +1354,17 @@
+             tmpLine = new int[Math.max(1920, dw + 1)];
+         }
+ 
+-        int a, b, c, d, x, y, index;
+         float x_ratio = ((float)(sw - 1)) / dw;
+         float y_ratio = ((float)(sh - 1)) / dh;
+-        float x_diff, y_diff, blue, red, green, alpha;
+-        int position = 0;
+         for (int i = 0; i < dh; i++) {
+-            for (int j = 0; j < dw; j++) {
+-                x      = (int)(x_ratio * j);
+-                y      = (int)(y_ratio * i);
+-                x_diff = (x_ratio * j) - x;
+-                y_diff = (y_ratio * i) - y;
+-                index  = (y * scansize + x);
+-                index += offset;
+-
+-                a = pixels[index];
+-                b = pixels[index + 1];
+-                c = pixels[index + scansize];
+-                d = pixels[index + scansize + 1];
+-
+-                int aA = a >>> 24;
+-                int bA = b >>> 24;
+-                int cA = c >>> 24;
+-                int dA = d >>> 24;
+-
+-                if (aA + bA + cA + dA < 1) {
+-                    tmpLine[position++] = 0;
+-                    continue;
+-                }
+-
+-                /* calculate areas, weighted with alpha */
+-                float aFactor = (1-x_diff) * (1-y_diff) * aA;
+-                float bFactor = x_diff     * (1-y_diff) * bA;
+-                float cFactor = (1-x_diff) * y_diff     * cA;
+-                float dFactor = x_diff     * y_diff     * dA;
+-
+-                // alpha element
+-                // Yr = Ar(1-w)(1-h) + Br(w)(1-h) + Cr(h)(1-w) + Dr(wh)
+-                alpha = aFactor + bFactor + cFactor + dFactor;
+-
+-                // blue element
+-                // Yb = Ab(1-w)(1-h) + Bb(w)(1-h) + Cb(h)(1-w) + Db(wh)
+-                blue = (a & 0xff) * aFactor +
+-                       (b & 0xff) * bFactor +
+-                       (c & 0xff) * cFactor +
+-                       (d & 0xff) * dFactor;
+-
+-                // green element
+-                // Yg = Ag(1-w)(1-h) + Bg(w)(1-h) + Cg(h)(1-w) + Dg(wh)
+-                green = ((a >> 8) & 0xff) * aFactor +
+-                        ((b >> 8) & 0xff) * bFactor +
+-                        ((c >> 8) & 0xff) * cFactor +
+-                        ((d >> 8) & 0xff) * dFactor;
+-
+-                // red element
+-                // Yr = Ar(1-w)(1-h) + Br(w)(1-h) + Cr(h)(1-w) + Dr(wh)
+-                red = ((a >> 16) & 0xff) * aFactor +
+-                      ((b >> 16) & 0xff) * bFactor +
+-                      ((c >> 16) & 0xff) * cFactor +
+-                      ((d >> 16) & 0xff) * dFactor;
+-
+-                blue  /= alpha;
+-                green /= alpha;
+-                red   /= alpha;
+-
+-                tmpLine[position++] =
+-                    ((((int)alpha) << 24) & 0xff000000) |
+-                    ((((int)red  ) << 16) & 0x00ff0000) |
+-                    ((((int)green) << 8 ) & 0x0000ff00) |
+-                    ((((int)blue )      ) & 0x000000ff);
+-            }
++            int y = (int)(y_ratio * i);
++            resizeLineN(tmpLine, dw, pixels, offset + y * scansize, scansize, x_ratio, (y_ratio * i) - y);
+ 
+             if (flipY) {
+                 drawSpan(dx, dy + dh - 1 - i, dw, tmpLine, 0, flipX);
+             } else {
+                 drawSpan(dx, dy + i, dw, tmpLine, 0, flipX);
+             }
+-
+-            position = 0;
+         }
+     }
+ 
+--- a/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
++++ b/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
+@@ -158,9 +158,12 @@
+ 
+     public void setPixels(int x, int y, int w, int h, ColorModel cm, byte[] pixels, int offset, int scansize) {
+         int X, Y;
++        int[] rgb = new int[256];
++        for (X = 0; X < Math.min(256, 1 << cm.getPixelSize()); X++)
++            rgb[X] = cm.getRGB(X);
+         for (Y = y; Y < (y + h); Y++)
+             for (X = x; X < (x + w); X++)
+-                backBuffer[Y * width + X] = cm.getRGB(pixels[offset + (Y - y) * scansize + (X - x)] & 0xFF);
++                backBuffer[Y * width + X] = rgb[pixels[offset + (Y - y) * scansize + (X - x)] & 0xFF];
+         dirty.add(new Rectangle(x, y, w, h));
+         status |= ImageObserver.SOMEBITS;
+         notifyObservers(this, ImageObserver.SOMEBITS, x, y, w, h);
+@@ -168,8 +171,11 @@
+ 
+     public void setPixels(int x, int y, int w, int h, ColorModel cm, int[] pixels, int offset, int scansize) {
+         int X, Y;
++        boolean argb = cm.equals(ColorModel.getRGBdefault());
+         for (Y = y; Y < (y + h); Y++)
+-            for (X = x; X < (x + w); X++)
++            if (argb)
++                System.arraycopy(pixels, offset + (Y - y) * scansize, backBuffer, Y * width + x, w);
++            else for (X = x; X < (x + w); X++)
+                 backBuffer[Y * width + X] = cm.getRGB(pixels[offset + (Y - y) * scansize + (X - x)]);
+         dirty.add(new Rectangle(x, y, w, h));
+         status |= ImageObserver.SOMEBITS;
+--- a/src/libbluray/bdj/native/java_awt_BDGraphics.c
++++ b/src/libbluray/bdj/native/java_awt_BDGraphics.c
+@@ -63,37 +63,179 @@
+     length = (*env)->GetStringLength(env, string);
+     if (length <= 0)
+       return;
+-    chars = (*env)->GetStringCritical(env, string, NULL);
++    chars = (*env)->GetStringChars(env, string, NULL);
+     if (chars == NULL)
+       return;
+ 
+     cls = (*env)->GetObjectClass(env, obj);
+-    mid = (*env)->GetMethodID(env, cls, "drawPoint", "(III)V");
++    mid = (*env)->GetMethodID(env, cls, "drawGlyph", "([IIIII)V");
+ 
+     a = ((unsigned)rgb >> 24) & 0xff;
+     c = rgb & 0xffffff;
+ 
+     for (i = 0; i < length; i++) {
+         if (FT_Load_Char(face, chars[i], FT_LOAD_RENDER) == 0) {
+-            for (j = 0; j < face->glyph->bitmap.rows; j++) {
+-                for (k = 0; k < face->glyph->bitmap.width; k++) {
+-                    jint pixel;
+-                    pixel = face->glyph->bitmap.buffer[j*face->glyph->bitmap.pitch + k];
+-                    pixel = ((unsigned)(a * pixel / 255) << 24) | c;
+-                    (*env)->CallVoidMethod(env, obj, mid,
+-                                           x + face->glyph->bitmap_left + k,
+-                                           y - face->glyph->bitmap_top + j,
+-                                           pixel);
++            const unsigned w = face->glyph->bitmap.width, h = face->glyph->bitmap.rows;
++            jintArray glyph = w && h ? (*env)->NewIntArray(env, w * h) : NULL;
++            jint *pixels = glyph ? (*env)->GetIntArrayElements(env, glyph, NULL) : NULL;
++            if (pixels) {
++                for (j = 0; j < h; j++) {
++                    for (k = 0; k < w; k++) {
++                        jint pixel = face->glyph->bitmap.buffer[j*face->glyph->bitmap.pitch + k];
++                        pixels[j * w + k] = ((unsigned)(a * pixel / 255) << 24) | c;
++                    }
+                 }
++                (*env)->ReleaseIntArrayElements(env, glyph, pixels, 0);
++                (*env)->CallVoidMethod(env, obj, mid, glyph,
++                                       x + face->glyph->bitmap_left, y - face->glyph->bitmap_top, w, h);
++            }
++            if (glyph) {
++                (*env)->DeleteLocalRef(env, glyph);
+             }
+             x += face->glyph->metrics.horiAdvance >> 6;
+         }
+     }
+ 
+-    (*env)->ReleaseStringCritical(env, string, chars);
++    (*env)->ReleaseStringChars(env, string, chars);
+ #endif /* HAVE_FT2 */
+ }
+ 
++enum { RULE_CLEAR = 1, RULE_SRC = 2, RULE_SRC_OVER = 3 };  /* java.awt.AlphaComposite */
++
++static uint32_t _apply_alpha(uint32_t rgb, float alpha)
++{
++    return ((uint32_t)((float)(rgb >> 24) * alpha) << 24) | (rgb & 0xffffff);
++}
++
++static uint32_t _blend(uint32_t dst, uint32_t src)
++{
++    uint32_t As = src >> 24, Ad = dst >> 24, r, g, b;
++
++    if (As == 0)
++        return dst;
++    if (As == 255 || Ad == 0)
++        return src;
++
++    r = ((src >> 16) & 255) * As * 255;
++    g = ((src >>  8) & 255) * As * 255;
++    b = ( src        & 255) * As * 255;
++    Ad = Ad * (255 - As);
++    As = As * 255 + Ad;
++    r = (r + ((dst >> 16) & 255) * Ad) / As;
++    g = (g + ((dst >>  8) & 255) * Ad) / As;
++    b = (b + ( dst        & 255) * Ad) / As;
++    return ((As / 255) << 24) | (r << 16) | (g << 8) | b;
++}
++
++static int _in_array(JNIEnv *env, jintArray array, jint offset, jint length)
++{
++    return offset >= 0 && length > 0 && length <= (*env)->GetArrayLength(env, array) - offset;
++}
++
++JNIEXPORT void JNICALL
++Java_java_awt_BDGraphics_fillSpanN(JNIEnv *env, jclass cls, jintArray dstArray, jint dstOffset, jint length,
++                                   jint rgb, jint rule, jfloat alpha)
++{
++    uint32_t *dst, src = rule == RULE_CLEAR ? 0 : _apply_alpha(rgb, alpha);
++    jint i;
++
++    if (!_in_array(env, dstArray, dstOffset, length))
++        return;
++    dst = (*env)->GetPrimitiveArrayCritical(env, dstArray, NULL);
++    if (!dst)
++        return;
++
++    if (rule == RULE_SRC_OVER) {
++        for (i = 0; i < length; i++)
++            dst[dstOffset + i] = _blend(dst[dstOffset + i], src);
++    } else if (rule == RULE_SRC || rule == RULE_CLEAR) {
++        for (i = 0; i < length; i++)
++            dst[dstOffset + i] = src;
++    }
++
++    (*env)->ReleasePrimitiveArrayCritical(env, dstArray, dst, 0);
++}
++
++JNIEXPORT void JNICALL
++Java_java_awt_BDGraphics_copySpanN(JNIEnv *env, jclass cls, jintArray dstArray, jint dstOffset,
++                                   jintArray srcArray, jint srcOffset, jint length,
++                                   jboolean flipX, jint rule, jfloat alpha)
++{
++    uint32_t *dst, *src;
++    jint i;
++    const jint step = flipX ? -1 : 1;
++
++    if (rule == RULE_CLEAR) {
++        Java_java_awt_BDGraphics_fillSpanN(env, cls, dstArray, dstOffset, length, 0, rule, alpha);
++        return;
++    }
++    if (!_in_array(env, dstArray, dstOffset, length) || !_in_array(env, srcArray, srcOffset, length))
++        return;
++    dst = (*env)->GetPrimitiveArrayCritical(env, dstArray, NULL);
++    if (!dst)
++        return;
++    src = (*env)->GetPrimitiveArrayCritical(env, srcArray, NULL);
++    if (src) {
++        uint32_t *d = dst + dstOffset + (flipX ? length - 1 : 0);
++        const uint32_t *s = src + srcOffset;
++        if (rule == RULE_SRC_OVER) {
++            for (i = 0; i < length; i++, d += step)
++                *d = _blend(*d, _apply_alpha(s[i], alpha));
++        } else if (rule == RULE_SRC) {
++            for (i = 0; i < length; i++, d += step)
++                *d = _apply_alpha(s[i], alpha);
++        }
++        (*env)->ReleasePrimitiveArrayCritical(env, srcArray, src, JNI_ABORT);
++    }
++    (*env)->ReleasePrimitiveArrayCritical(env, dstArray, dst, 0);
++}
++
++/* One line of a bilinear resize, the colours weighted with alpha */
++JNIEXPORT void JNICALL
++Java_java_awt_BDGraphics_resizeLineN(JNIEnv *env, jclass cls, jintArray dstArray, jint length,
++                                     jintArray srcArray, jint srcOffset, jint srcStride,
++                                     jfloat xRatio, jfloat yDiff)
++{
++    uint32_t *dst, *src;
++    jint i;
++    unsigned k, shift;
++
++    if (!_in_array(env, dstArray, 0, length) ||
++        !_in_array(env, srcArray, srcOffset, srcStride + (jint)(xRatio * (length - 1)) + 2))
++        return;
++    dst = (*env)->GetPrimitiveArrayCritical(env, dstArray, NULL);
++    if (!dst)
++        return;
++    src = (*env)->GetPrimitiveArrayCritical(env, srcArray, NULL);
++    if (src) {
++        for (i = 0; i < length; i++) {
++            const int x = (int)(xRatio * i);
++            const float xDiff = xRatio * i - x;
++            const uint32_t *s = src + srcOffset + x;
++            const uint32_t p[4] = { s[0], s[1], s[srcStride], s[srcStride + 1] };
++            const float weight[4] = {
++                (1 - xDiff) * (1 - yDiff) * (p[0] >> 24), xDiff * (1 - yDiff) * (p[1] >> 24),
++                (1 - xDiff) * yDiff       * (p[2] >> 24), xDiff * yDiff       * (p[3] >> 24),
++            };
++            const float alpha = weight[0] + weight[1] + weight[2] + weight[3];
++            uint32_t rgb = 0;
++
++            if (alpha > 0) {
++                rgb = (uint32_t)alpha << 24;
++                for (shift = 0; shift < 24; shift += 8) {
++                    float sum = 0;
++                    for (k = 0; k < 4; k++)
++                        sum += ((p[k] >> shift) & 0xff) * weight[k];
++                    rgb |= ((uint32_t)(sum / alpha) & 0xff) << shift;
++                }
++            }
++            dst[i] = rgb;
++        }
++        (*env)->ReleasePrimitiveArrayCritical(env, srcArray, src, JNI_ABORT);
++    }
++    (*env)->ReleasePrimitiveArrayCritical(env, dstArray, dst, 0);
++}
++
+ #define CC (char*)(uintptr_t)  /* cast a literal from (const char*) */
+ #define VC (void*)(uintptr_t)  /* cast function pointer to void* */
+ 
+@@ -105,6 +247,21 @@
+         CC("(JLjava/lang/String;III)V"),
+         VC(Java_java_awt_BDGraphics_drawStringN),
+     },
++    {
++        CC("fillSpanN"),
++        CC("([IIIIIF)V"),
++        VC(Java_java_awt_BDGraphics_fillSpanN),
++    },
++    {
++        CC("copySpanN"),
++        CC("([II[IIIZIF)V"),
++        VC(Java_java_awt_BDGraphics_copySpanN),
++    },
++    {
++        CC("resizeLineN"),
++        CC("([II[IIIFF)V"),
++        VC(Java_java_awt_BDGraphics_resizeLineN),
++    },
+ };
+ 
+ BD_PRIVATE CPP_EXTERN const int
