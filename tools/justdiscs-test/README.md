@@ -40,6 +40,22 @@ the same disc with a Java menu (`MenuXlet.java`) and pass it with `--iso`:
 The player needs both libbluray jars (`LIBBLURAY_CP`), Java 23 or older
 (`JAVA_HOME`), and a libbluray built with FreeType.
 
+`scan_bdj.py` reads the Java code on Blu-ray ISOs, or on folders that hold
+`BDMV`, without running it. It lists the classes and functions that our Java or
+libbluray lacks, and those that libbluray hasn't fully implemented. Describe
+the Java runtime once, then scan any number of discs:
+
+```sh
+jimage extract --dir classes JDK/lib/modules
+./scan_bdj.py --profile java27.json.gz --build classes \
+  --modules java.base,java.datatransfer,java.desktop,java.logging,java.prefs,java.rmi,java.xml \
+  --jar libbluray-j2se-<version>.jar --jar libbluray-awt-j2se-<version>.jar
+./scan_bdj.py --profile java27.json.gz --json report.json /path/to/*.iso
+```
+
+It can't see calls whose names are built at run time, or code that a disc
+downloads.
+
 ## Feature cull
 
 `cull.py` tries each step in its `STEPS` list on top of the steps that already
