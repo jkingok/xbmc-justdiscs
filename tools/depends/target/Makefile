@@ -48,8 +48,11 @@ ifeq ($(OS),darwin_embedded)
   # JustDiscs: no Python; these are only used by it
   ifneq ($(JUSTDISCS_PYTHON),yes)
     EXCLUDED_DEPENDS += python3 pythonmodule-pil pythonmodule-pycryptodome \
-                        libffi libjpeg-turbo libpng xz gettext
+                        libjpeg-turbo libpng xz gettext
   endif
+  # JustDiscs: BD-J menus
+  DEPENDS += apache-ant openjdk
+  APACHEANT = apache-ant
   DEPENDS += darwin-embedded-entitlements
 endif
 
@@ -181,6 +184,7 @@ libzip: bzip2 $(ZLIB)
 mariadb: openssl $(ICONV) $(ZLIB) zstd
 mesa: libdrm $(MESA_DEPS) $(ZLIB)
 nettle: gmp
+openjdk: libffi
 openssl: $(ZLIB)
 python3: expat gettext libxml2 sqlite3 openssl libffi bzip2 xz $(ICONV)
 pythonmodule-pil: bzip2 $(PYMODULE_DEPS) $(ZLIB) libjpeg-turbo libpng freetype2 python3

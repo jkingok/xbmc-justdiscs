@@ -1,0 +1,80 @@
+--- a/src/hotspot/cpu/zero/interpreterRT_zero.cpp
++++ b/src/hotspot/cpu/zero/interpreterRT_zero.cpp
+@@ -35,13 +35,34 @@
+ #include "stack_zero.inline.hpp"
+ #include "utilities/align.hpp"
+ 
++// Apple's arm64 convention gives an argument on the stack its own size, not a
++// whole slot, so a small one passed as an int there would shift those after it.
++// In a register it is extended to an int by the caller, as Java's already is.
++#if defined(__APPLE__) && defined(__aarch64__)
++static const int int_register_args = 8;
++#else
++static const int int_register_args = INT_MAX;
++#endif
++
++void InterpreterRuntime::SignatureHandlerGeneratorBase::pass_byte() {
++  push(_int_args++ < int_register_args ? T_INT : T_BYTE);
++  _cif->nargs++;
++}
++
++void InterpreterRuntime::SignatureHandlerGeneratorBase::pass_short() {
++  push(_int_args++ < int_register_args ? T_INT : T_SHORT);
++  _cif->nargs++;
++}
++
+ void InterpreterRuntime::SignatureHandlerGeneratorBase::pass_int() {
+   push(T_INT);
++  _int_args++;
+   _cif->nargs++;
+ }
+ 
+ void InterpreterRuntime::SignatureHandlerGeneratorBase::pass_long() {
+   push(T_LONG);
++  _int_args++;
+   _cif->nargs++;
+ }
+ 
+@@ -57,6 +78,7 @@
+ 
+ void InterpreterRuntime::SignatureHandlerGeneratorBase::pass_object() {
+   push(T_OBJECT);
++  _int_args++;
+   _cif->nargs++;
+ }
+ 
+--- a/src/hotspot/cpu/zero/interpreterRT_zero.hpp
++++ b/src/hotspot/cpu/zero/interpreterRT_zero.hpp
+@@ -67,10 +67,11 @@
+ class SignatureHandlerGeneratorBase : public NativeSignatureIterator {
+  private:
+   ffi_cif* _cif;
++  int      _int_args;            // integer and pointer arguments so far
+ 
+  protected:
+   SignatureHandlerGeneratorBase(const methodHandle& method, ffi_cif *cif)
+-    : NativeSignatureIterator(method), _cif(cif) {
++    : NativeSignatureIterator(method), _cif(cif), _int_args(0) {
+     _cif->nargs = 0;
+   }
+ 
+@@ -82,6 +83,8 @@
+   void generate(uint64_t fingerprint);
+ 
+  private:
++  void pass_byte();
++  void pass_short();
+   void pass_int();
+   void pass_long();
+   void pass_float();
+--- a/src/hotspot/cpu/zero/zeroInterpreter_zero.cpp
++++ b/src/hotspot/cpu/zero/zeroInterpreter_zero.cpp
+@@ -399,7 +399,7 @@
+         }
+         src--;
+       }
+-      else if (type->size == 4) {
++      else if (type->size <= 4) {
+         *(dst++) = src--;
+       }
+       else if (type->size == 8) {

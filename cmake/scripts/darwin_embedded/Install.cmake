@@ -96,16 +96,16 @@ if(ENABLE_XCODE_ADDONBUILD)
 endif()
 unset(_addons)
 
-# Java VM for BD-J menus. iOS can't load one at run time, so it is linked in. The folder
-# holds libjava-all.a, its java.home as lib, and libbluray's two jars.
-set(JAVA_RUNTIME_DIR "" CACHE PATH "Static Java runtime to put in the app (iOS only)")
-if(JAVA_RUNTIME_DIR AND NOT CORE_PLATFORM_NAME_LC STREQUAL tvos)
-  target_link_options(${APP_NAME_LC} PRIVATE "LINKER:-force_load,${JAVA_RUNTIME_DIR}/libjava-all.a"
+# Java VM for BD-J menus, from tools/depends/target/openjdk. It can't be loaded at run time,
+# so it is linked in. java.home is lib in the app, and libbluray's two jars go next to it.
+set(_java ${DEPENDS_PATH}/share/openjdk)
+if(EXISTS ${_java}/libjava-all.a AND TARGET Extras::BlurayBDJ)
+  target_link_options(${APP_NAME_LC} PRIVATE "LINKER:-force_load,${_java}/libjava-all.a"
                                              "LINKER:-export_dynamic")
-  set_property(TARGET ${APP_NAME_LC} APPEND PROPERTY LINK_DEPENDS ${JAVA_RUNTIME_DIR}/libjava-all.a)
-  file(GLOB _bdj_jars ${JAVA_RUNTIME_DIR}/libbluray-*.jar)
+  set_property(TARGET ${APP_NAME_LC} APPEND PROPERTY LINK_DEPENDS ${_java}/libjava-all.a)
+  get_target_property(_bdj_jars Extras::BlurayBDJ INTERFACE_LINK_LIBRARIES)
   add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory ${JAVA_RUNTIME_DIR}/lib $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${_java}/lib $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib
       COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_bdj_jars} $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>)
   unset(_bdj_jars)
   # The fonts libbluray draws a menu's text with when the disc brings none
@@ -126,6 +126,7 @@ if(JAVA_RUNTIME_DIR AND NOT CORE_PLATFORM_NAME_LC STREQUAL tvos)
       ${_bdj_fonts})
   unset(_bdj_fonts)
 endif()
+unset(_java)
 
 add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
     COMMAND "ACTION=build"

@@ -44,6 +44,8 @@ endif
 
 ifeq ($(OS),darwin_embedded)
   NATIVE += dpkg xz tar ldid
+  # JustDiscs: BD-J menus
+  NATIVE += temurin
 endif
 
 ifeq ($(OS),linux)

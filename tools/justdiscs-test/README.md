@@ -29,9 +29,9 @@ A depends prefix built before Blu-ray was enabled needs libxml2 and a new
 FFmpeg: run `make -C tools/depends/target libxml2`, then configure once with
 `-DENABLE_INTERNAL_FFMPEG=ON`.
 
-BD-J menus need a Java VM. iOS gets one only if the build is given
-`JAVA_RUNTIME_DIR`, and tvOS has none; Kodi then plays the longest title of
-such a disc instead. To test BD-J, author
+BD-J menus need a Java VM, which `tools/depends/target/openjdk` builds for iOS
+and tvOS. Without one, Kodi plays the longest title of such a disc instead. To
+test BD-J, author
 the same disc with a Java menu (`MenuXlet.java`) and pass it with `--iso`:
 
 ```sh

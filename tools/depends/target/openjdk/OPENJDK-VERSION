@@ -1,0 +1,5 @@
+LIBNAME=openjdk
+VERSION=27-ga
+ARCHIVE=jdk-$(VERSION).tar.gz
+SHA512=44f0109135b0549f611ea8d6f97f3ff31759897a60e0f316020711d236441e1b860ed24b2865293a0ad1297a1edd878c534b2e340e74bf2fcfdf4b8c641bed80
+FULL_URL=https://github.com/openjdk/jdk/archive/refs/tags/$(ARCHIVE)

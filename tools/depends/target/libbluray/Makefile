@@ -43,6 +43,14 @@ ifeq ($(OS), osx)
   export PATH:=$(PREFIX)/share/ant/bin:$(PATH)
 endif
 
+ifeq ($(OS), darwin_embedded)
+  # JustDiscs: BD-J menus, with target/openjdk
+  CONFIGURE += -Dbdj_jar=enabled -Djdk_home=$(NATIVEPREFIX)/share/temurin
+  export JAVA_HOME=$(NATIVEPREFIX)/share/temurin
+  export ANT_HOME=$(PREFIX)/share/ant
+  export PATH:=$(PREFIX)/share/ant/bin:$(PATH)
+endif
+
 LIBDYLIB=$(PLATFORM)/build/src/$(BYPRODUCT)
 
 all: .installed-$(PLATFORM)
