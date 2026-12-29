@@ -62,3 +62,7 @@ downloads.
 passed: a clean Release simulator build, then `e2e_sim.py`. A step is kept only
 if all checks pass. App size, build times and verdicts go to
 `<root>/results.md` and `results.json`; rerunning skips recorded steps.
+
+`probe_region.py Film.iso` starts a Blu-ray image as a player of region A, B and
+C and compares what it shows, because a disc doesn't state its region. It only
+uses libbluray, plus a Java runtime for discs with Java menus.
