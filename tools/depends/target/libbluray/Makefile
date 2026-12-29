@@ -48,7 +48,7 @@ ifeq ($(OS), darwin_embedded)
   CONFIGURE += -Dbdj_jar=enabled -Djdk_home=$(NATIVEPREFIX)/share/temurin
   export JAVA_HOME=$(NATIVEPREFIX)/share/temurin
   export ANT_HOME=$(PREFIX)/share/ant
-  export PATH:=$(PREFIX)/share/ant/bin:$(PATH)
+  export PATH:=$(PREFIX)/share/ant/bin:$(JAVA_HOME)/bin:$(PATH)
 endif
 
 LIBDYLIB=$(PLATFORM)/build/src/$(BYPRODUCT)
