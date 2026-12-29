@@ -23,3 +23,14 @@
          boolean res = false;
          try {
              Method m = fs.getClass().getDeclaredMethod("isInvalid", new Class[] { File.class });
+--- a/src/libbluray/bdj/java-j2se/java/io/FileInputStream.java
++++ b/src/libbluray/bdj/java-j2se/java/io/FileInputStream.java
+@@ -63,6 +63,8 @@
+         SecurityManager security = System.getSecurityManager();
+         if (security != null) {
+             security.checkRead(name);
++        } else if (name != null) {
++            BDJLoader.accessFile(name);
+         }
+         if (name == null) {
+             throw new NullPointerException();

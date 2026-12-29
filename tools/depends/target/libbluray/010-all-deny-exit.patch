@@ -1,6 +1,6 @@
 --- a/src/libbluray/bdj/java/org/videolan/BDJClassFileTransformer.java
 +++ b/src/libbluray/bdj/java/org/videolan/BDJClassFileTransformer.java
-@@ -103,6 +103,86 @@
+@@ -103,6 +103,87 @@
          return r;
      }
  
@@ -34,7 +34,7 @@
 +        boolean found;
 +
 +        ExitClassVisitor(ClassVisitor cv) {
-+            super(Opcodes.ASM4, cv);
++            super(Opcodes.ASM5, cv);
 +        }
 +
 +        public void visit(int version, int access, String name, String signature,
@@ -46,17 +46,18 @@
 +        public MethodVisitor visitMethod(int access, String name, String desc,
 +                                         String signature, String[] exceptions) {
 +            MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-+            return new MethodVisitor(Opcodes.ASM4, mv) {
-+                public void visitMethodInsn(int opcode, String owner, String name, String desc) {
++            return new MethodVisitor(Opcodes.ASM5, mv) {
++                public void visitMethodInsn(int opcode, String owner, String name, String desc,
++                                            boolean itf) {
 +                    boolean system = owner.equals("java/lang/System") && name.equals("exit");
 +                    boolean runtime = owner.equals("java/lang/Runtime") &&
 +                        (name.equals("exit") || name.equals("halt"));
 +                    if (system || runtime) {
 +                        found = true;
 +                        super.visitMethodInsn(Opcodes.INVOKESTATIC, className, DENY,
-+                                              system ? STATIC_DESC : RUNTIME_DESC);
++                                              system ? STATIC_DESC : RUNTIME_DESC, false);
 +                    } else {
-+                        super.visitMethodInsn(opcode, owner, name, desc);
++                        super.visitMethodInsn(opcode, owner, name, desc, itf);
 +                    }
 +                }
 +            };
@@ -77,7 +78,7 @@
 +            mv.visitInsn(Opcodes.DUP);
 +            mv.visitLdcInsn("exit denied");
 +            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/SecurityException", "<init>",
-+                               "(Ljava/lang/String;)V");
++                               "(Ljava/lang/String;)V", false);
 +            mv.visitInsn(Opcodes.ATHROW);
 +            mv.visitMaxs(3, locals);
 +            mv.visitEnd();
