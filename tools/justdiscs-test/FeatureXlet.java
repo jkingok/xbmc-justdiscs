@@ -1,6 +1,7 @@
 import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -31,6 +32,8 @@ import javax.tv.xlet.Xlet;
 import javax.tv.xlet.XletContext;
 
 import org.bluray.net.BDLocator;
+import org.bluray.ui.AnimationParameters;
+import org.bluray.ui.ImageFrameAccurateAnimation;
 import org.davic.media.MediaLocator;
 import org.dvb.event.EventManager;
 import org.dvb.event.UserEvent;
@@ -232,6 +235,24 @@ public class FeatureXlet extends HComponent implements Xlet, Runnable {
                     return "denied";
                 }
                 throw new IllegalStateException("not denied");
+            }
+        });
+        check("a picture animation", new Check() {
+            public String run() throws Exception {
+                Image[] images = {new DVBBufferedImage(8, 8), new DVBBufferedImage(8, 8)};
+                AnimationParameters params = new AnimationParameters();
+                params.scaleFactor = 1;
+                params.repeatCount = new int[] {9, 9};
+                ImageFrameAccurateAnimation animation = ImageFrameAccurateAnimation.getInstance(
+                    images, new Dimension(8, 8), params, ImageFrameAccurateAnimation.PLAY_ONCE);
+                animation.start();
+                Thread.sleep(200);
+                int early = animation.getPosition();
+                Thread.sleep(400);
+                int late = animation.getPosition();
+                animation.destroy();
+                expect(early == 0 && late == 1, "pictures " + early + " and " + late);
+                return "held each picture";
             }
         });
         check("timers", new Check() {
