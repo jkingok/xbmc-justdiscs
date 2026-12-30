@@ -79,6 +79,7 @@
       <button id="9">noop</button>
       <button id="10">noop</button>
       <button id="11">noop</button>
+      <button id="21">AudioNextLanguage</button>
     </customcontroller>
   </FullscreenVideo>
   <FullscreenLiveTV>
