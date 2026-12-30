@@ -18138,7 +18138,7 @@ msgstr ""
 
 #: xbmc/network/NetworkServices.cpp
 msgctxt "#33104"
-msgid "You have previously enabled the web interface without setting up a password. The web server has been disabled until you either explicitly allow this or set up authentication. Please review your settings."
+msgid "Set a password to allow remote control via HTTP, or cancel to turn it off"
 msgstr ""
 
 #empty strings from id 33105 to 33199
