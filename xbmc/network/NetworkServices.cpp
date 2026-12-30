@@ -10,8 +10,7 @@
 
 #include "ServiceBroker.h"
 #include "dialogs/GUIDialogKaiToast.h"
-#include "guilib/GUIComponent.h"
-#include "guilib/GUIWindowManager.h"
+#include "guilib/GUIKeyboardFactory.h"
 #include "interfaces/json-rpc/JSONRPC.h"
 #include "messaging/ApplicationMessenger.h"
 #include "messaging/helpers/DialogHelper.h"
@@ -555,19 +554,20 @@ void CNetworkServices::Start()
   // to confirm the warning message below if it is shown
   if (m_settings->GetBool(CSettings::SETTING_SERVICES_WEBSERVER))
   {
-    // services.webserverauthentication setting was added in Kodi v18 and requires a valid password
-    // to be set, but on upgrade the setting will be activated automatically regardless of whether
-    // a password was set before -> this can lead to an invalid configuration
+    // The web server is on by default but needs a password, so ask for one on the first run
     if (m_settings->GetBool(CSettings::SETTING_SERVICES_WEBSERVERAUTHENTICATION) &&
         m_settings->GetString(CSettings::SETTING_SERVICES_WEBSERVERPASSWORD).empty())
     {
-      // Alert user to new default security settings in new Kodi version
-      HELPERS::ShowOKDialogText(33101, 33104);
-      // Fix settings: Disable web server
-      m_settings->SetBool(CSettings::SETTING_SERVICES_WEBSERVER, false);
-      // Bring user to settings screen where authentication can be configured properly
-      CServiceBroker::GetGUI()->GetWindowManager().ActivateWindow(
-          WINDOW_SETTINGS_SERVICE, std::vector<std::string>{"services.webserverauthentication"});
+      // The keyboard needs the application thread. Other callers leave this for the next launch.
+      if (CServiceBroker::GetAppMessenger()->IsProcessThread())
+      {
+        std::string password;
+        // Setting the password also starts the web server
+        if (!CGUIKeyboardFactory::ShowAndGetNewPassword(password, 33104, false) ||
+            !m_settings->SetString(CSettings::SETTING_SERVICES_WEBSERVERPASSWORD, password))
+          m_settings->SetBool(CSettings::SETTING_SERVICES_WEBSERVER, false);
+        m_settings->Save();
+      }
     }
     // Only try to start server if configuration is OK
     else if (!StartWebserver())

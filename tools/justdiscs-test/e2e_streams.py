@@ -25,7 +25,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import range_server  # noqa: E402
-from e2e_sim import KodiRPC, Run, finish, secs, sh, stop, wait_for  # noqa: E402
+from e2e_sim import KodiRPC, Run, finish, secs, set_http_password, sh, stop, wait_for  # noqa: E402
 
 AUDIO = 3  # streams on the test disc: en AC-3, fr MP2, de LPCM
 
@@ -135,6 +135,7 @@ def main():
     if not run.check("launch: JSON-RPC answers on 127.0.0.1:9090", rpc.connect(180)):
         return finish(run, a, bundle_id, started)
     time.sleep(5)
+    set_http_password(rpc)
 
     rpc.call("Player.Open", {"item": {"file": url}, "options": {"resume": False}})
     # A DVD sends each subpicture once, when it starts (here at 2 s), and the
