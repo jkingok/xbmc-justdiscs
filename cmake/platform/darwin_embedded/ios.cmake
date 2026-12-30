@@ -2,4 +2,4 @@ list(APPEND ARCH_DEFINES -DTARGET_DARWIN_IOS)
 set(${CORE_SYSTEM_NAME}_SEARCH_CONFIG NO_DEFAULT_PATH CACHE STRING "")
 set(PLATFORM_OPTIONAL_DEPS_EXCLUDE CEC)
 
-include(${CMAKE_SOURCE_DIR}/cmake/scripts/darwin_embedded/JustDiscs.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/scripts/common/JustDiscs.cmake)

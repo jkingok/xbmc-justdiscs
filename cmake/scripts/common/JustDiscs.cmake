@@ -62,7 +62,7 @@ if(JUSTDISCS_DVD_FFMPEG)
 endif()
 
 # BD-J menus: with a Java VM from depends, also build libbluray's jars, with the JDK from depends
-if(EXISTS ${DEPENDS_PATH}/share/openjdk/libjava-all.a)
+if(EXISTS ${DEPENDS_PATH}/share/openjdk)
   set(ENABLE_BLURAY_JAR ON)
   set(JAVA_HOME ${NATIVEPREFIX}/share/temurin)
 endif()

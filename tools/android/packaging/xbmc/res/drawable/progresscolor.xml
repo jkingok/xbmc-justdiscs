@@ -7,7 +7,7 @@
 
             <gradient
                 android:angle="270"
-                android:endColor="#0E5A91"
+                android:endColor="#3A1656"
                 android:startColor="@color/principal_color"
                 />
         </shape>
@@ -20,7 +20,7 @@
                 <gradient
                     android:angle="270"
                     android:endColor="@color/principal_color"
-                    android:startColor="#E5F7FF" />
+                    android:startColor="#FBE3EC" />
             </shape>
         </clip>
     </item>

@@ -44,7 +44,10 @@ endif
 
 ifeq ($(OS),darwin_embedded)
   NATIVE += dpkg xz tar ldid
-  # JustDiscs: BD-J menus
+endif
+
+# JustDiscs: BD-J menus
+ifneq ($(filter darwin_embedded android,$(OS)),)
   NATIVE += temurin
 endif
 
@@ -62,10 +65,6 @@ ifeq ($(OS),linux)
   ifeq ($(TARGET_PLATFORM),webos)
     NATIVE += rustup cargo-c
   endif
-endif
-
-ifeq ($(OS),android)
-  NATIVE += rustup cargo-c
 endif
 
 .PHONY: $(NATIVE) native download $(DOWNLOAD_TARGETS)

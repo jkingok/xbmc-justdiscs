@@ -248,6 +248,10 @@ void CZeroconfBrowserAndroidDiscover::onServiceLost(const jni::CJNINsdServiceInf
 {
   CLog::Log(LOGDEBUG, "CZeroconfBrowserAndroidDiscover::onServiceLost name: {}, type: {}",
             serviceInfo.getServiceName(), serviceInfo.getServiceType());
+  m_browser->removeDiscoveredService(
+      this, {serviceInfo.getServiceName(), serviceInfo.getServiceType(), "local"});
+  CServiceBroker::GetAnnouncementManager()->Announce(
+      ANNOUNCEMENT::SourcesEvent{ANNOUNCEMENT::EVENT::SOURCES::Updated{"zeroconf://"}});
 }
 
 void CZeroconfBrowserAndroidDiscover::onStartDiscoveryFailed(const std::string& serviceType, int errorCode)

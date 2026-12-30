@@ -43,16 +43,7 @@ ifeq ($(OS),darwin_embedded)
   ifeq ($(findstring appletv,$(TARGET_PLATFORM)),appletv)
     EXCLUDED_DEPENDS += libshairplay libplist
   endif
-  # JustDiscs: HTTP only, so no SMB client
-  EXCLUDED_DEPENDS += samba
-  # JustDiscs: no Python; these are only used by it
-  ifneq ($(JUSTDISCS_PYTHON),yes)
-    EXCLUDED_DEPENDS += python3 pythonmodule-pil pythonmodule-pycryptodome \
-                        libjpeg-turbo libpng xz gettext
-  endif
-  # JustDiscs: BD-J menus
-  DEPENDS += apache-ant openjdk
-  APACHEANT = apache-ant
+  JUSTDISCS = 1
   DEPENDS += darwin-embedded-entitlements
 endif
 
@@ -65,8 +56,9 @@ ifeq ($(OS),osx)
 endif
 
 ifeq ($(OS),android)
-  EXCLUDED_DEPENDS = libusb libcdio
-  DEPENDS += dummy-libxbmc libdovi libuuid
+  EXCLUDED_DEPENDS = libusb libcdio libshairplay libplist
+  DEPENDS += dummy-libxbmc libuuid
+  JUSTDISCS = 1
   PYMODULE_DEPS = dummy-libxbmc
   LIBUUID = libuuid
 endif
@@ -141,6 +133,20 @@ ifeq ($(OS),linux)
     DEPENDS += hwdata libdisplay-info
   endif
 endif
+
+ifeq ($(JUSTDISCS),1)
+  # HTTP only, so no SMB client
+  EXCLUDED_DEPENDS += samba
+  # BD-J menus
+  DEPENDS += apache-ant openjdk
+  APACHEANT = apache-ant
+  # No Python; these are only used by it
+  ifneq ($(JUSTDISCS_PYTHON),yes)
+    EXCLUDED_DEPENDS += python3 pythonmodule-pil pythonmodule-pycryptodome \
+                        libjpeg-turbo libpng xz gettext
+  endif
+endif
+
 DEPENDS := $(filter-out $(EXCLUDED_DEPENDS),$(DEPENDS))
 
 .PHONY: $(DEPENDS) download $(DOWNLOAD_TARGETS)
@@ -184,7 +190,7 @@ libzip: bzip2 $(ZLIB)
 mariadb: openssl $(ICONV) $(ZLIB) zstd
 mesa: libdrm $(MESA_DEPS) $(ZLIB)
 nettle: gmp
-openjdk: libffi
+openjdk: libffi fontconfig
 openssl: $(ZLIB)
 python3: expat gettext libxml2 sqlite3 openssl libffi bzip2 xz $(ICONV)
 pythonmodule-pil: bzip2 $(PYMODULE_DEPS) $(ZLIB) libjpeg-turbo libpng freetype2 python3

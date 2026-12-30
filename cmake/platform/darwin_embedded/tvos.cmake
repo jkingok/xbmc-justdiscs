@@ -11,4 +11,4 @@ if(ENABLE_TOPSHELF)
   list(APPEND ARCH_DEFINES -DHAS_TVOS_TOPSHELF)
 endif()
 
-include(${CMAKE_SOURCE_DIR}/cmake/scripts/darwin_embedded/JustDiscs.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/scripts/common/JustDiscs.cmake)

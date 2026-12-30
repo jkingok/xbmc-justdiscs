@@ -146,6 +146,23 @@ def main():
         if n == 256:
             sq.convert("RGB").save(p("addons/skin.estuary/resources/icon.png"))
     lockup(320, 180, a.font).convert("RGB").save(p("media/banner.png"))
+    # Android: legacy icons, and layers of 108 dp (at 4 px per dp) with the middle 72 dp safe
+    android = p("tools/android/packaging")
+    icons = {"media/mipmap-ldpi/ic_launcher": 36, "media/mipmap-mdpi/ic_launcher": 48,
+             "media/mipmap-hdpi/ic_launcher": 72, "media/mipmap-xhdpi/ic_launcher": 96,
+             "media/mipmap-xxhdpi/ic_launcher": 144, "media/mipmap-xxxhdpi/ic_launcher": 192,
+             "media/playstore": 512, "xbmc/res/drawable/ic_recommendation_80dp": 80}
+    for name, n in icons.items():
+        sq = background(n, n).convert("RGBA")
+        paste_center(sq, disc(int(n * 0.86)), n / 2, n / 2)
+        sq.save(os.path.join(android, name + ".png"))
+    for name, mono in (("ic_launcher_foreground", False), ("ic_monochrome_foreground", True)):
+        layer = Image.new("RGBA", (432, 432))
+        paste_center(layer, disc(240, mono), 216, 216)
+        layer.save(os.path.join(android, "xbmc/res/drawable-xxxhdpi", name + ".png"))
+    disc(36, mono=True).save(os.path.join(android, "xbmc/res/drawable/notif_icon.png"))
+    lockup(320, 180, a.font).convert("RGB").save(
+        os.path.join(android, "media/mipmap-xhdpi/banner.png"))
     background(1280, 720).save(p("addons/skin.estuary/resources/fanart.jpg"), quality=90)
 
 

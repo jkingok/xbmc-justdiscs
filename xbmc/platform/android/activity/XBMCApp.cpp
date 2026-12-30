@@ -1566,6 +1566,12 @@ void CXBMCApp::SetupEnv()
   }
   setenv("KODI_BINADDON_PATH", (cacheDir + "/lib").c_str(), 0);
 
+  // The Java VM for Blu-ray menus, and libbluray's jars
+  const std::string javaHome = std::string(getenv("KODI_BIN_HOME")) + "/java";
+  setenv("JAVA_HOME", javaHome.c_str(), 1);
+  setenv("LIBBLURAY_CP", (javaHome + "/").c_str(), 1);
+  setenv("TMPDIR", getCacheDir().getAbsolutePath().c_str(), 0);
+
   std::string externalDir = CJNISystem::getProperty("xbmc.data", "");
   if (externalDir.empty())
   {
