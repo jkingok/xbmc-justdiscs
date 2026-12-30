@@ -396,16 +396,7 @@ std::string CGUIDialogNetworkSetup::ConstructPath() const
   }
 
   if (!m_path.empty())
-  {
-    std::string path{m_path};
-    if (url.IsProtocol("dav") || url.IsProtocol("davs"))
-    {
-      // Without the slash at the end, the last folder is taken for a file name
-      StringUtils::TrimLeft(path, "/");
-      URIUtils::AddSlashAtEnd(path);
-    }
-    url.SetFileName(path);
-  }
+    url.SetFileName(m_path);
 
   return url.Get();
 }
