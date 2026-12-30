@@ -64,6 +64,12 @@ IMusicInfoTagLoader* CMusicInfoTagLoaderFactory::CreateLoader(const CFileItem& i
     }
   }
 
+#ifndef HAS_TAGLIB
+  // discd's CD tracks. The stub of CTagLoaderTagLib reads nothing.
+  if (strExtension == "wav")
+    return new CMusicInfoTagLoaderFFmpeg();
+#endif
+
   if (strExtension == "aac" || strExtension == "ape" || strExtension == "mac" ||
       strExtension == "mp2" || strExtension == "mp3" || strExtension == "wma" ||
       strExtension == "flac" || strExtension == "m4a" || strExtension == "mp4" ||
