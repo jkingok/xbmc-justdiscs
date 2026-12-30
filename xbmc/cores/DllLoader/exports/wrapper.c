@@ -100,7 +100,7 @@ struct mntent* dll_getmntent_r(FILE* fp, struct mntent* result, char* buffer, in
 
 void *__wrap_dlopen(const char *filename, int flag)
 {
-  return dlopen(filename, flag);
+  return dll_dlopen(filename, flag);
 }
 
 FILE *__wrap_popen(const char *command, const char *mode)
