@@ -58,5 +58,8 @@ if(JUSTDISCS_DVD_FFMPEG)
 --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox \
 --enable-decoder=h264,hevc,vc1,pcm_bluray,truehd,mlp,pgssub \
 --enable-parser=h264,hevc,vc1,mlp")
+    # discd's karaoke: H.264, PCM and ASS in MKV
+    string(APPEND FFMPEG_EXTRA_FLAGS
+           " --enable-demuxer=matroska --enable-decoder=ass --enable-bsf=h264_mp4toannexb")
   endif()
 endif()

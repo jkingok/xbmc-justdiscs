@@ -26774,3 +26774,9 @@ msgstr ""
 msgctxt "#40876"
 msgid "{0:d} min left"
 msgstr ""
+
+#. Name of the source with discd's karaoke videos
+#: xbmc/network/DiscdSources.cpp
+msgctxt "#40877"
+msgid "Karaoke"
+msgstr ""
