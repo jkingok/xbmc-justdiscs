@@ -12,6 +12,7 @@ DEPS = ../../Makefile.include LIBBLURAY-VERSION Makefile ../../download-files.in
                                   010-all-deny-exit.patch \
                                   011-all-disc-files.patch \
                                   012-all-picture-animations.patch \
+                                  013-all-one-font-file.patch \
                                   tvos.patch
 
 MESON_BUILD_TYPE=release
@@ -74,6 +75,7 @@ endif
 	cd $(PLATFORM); patch -p1 -i ../010-all-deny-exit.patch
 	cd $(PLATFORM); patch -p1 -i ../011-all-disc-files.patch
 	cd $(PLATFORM); patch -p1 -i ../012-all-picture-animations.patch
+	cd $(PLATFORM); patch -p1 -i ../013-all-one-font-file.patch
 ifeq ($(findstring appletv,$(TARGET_PLATFORM)),appletv)
 	cd $(PLATFORM); patch -p1 -i ../tvos.patch
 endif

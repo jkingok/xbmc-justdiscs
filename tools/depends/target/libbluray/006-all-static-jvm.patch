@@ -9,7 +9,7 @@
  #endif
  
  #ifdef HAVE_BDJ_J2ME
-@@ -303,6 +305,21 @@
+@@ -303,6 +305,24 @@
  
  #endif
  
@@ -18,6 +18,9 @@
 +{
 +#ifdef _WIN32
 +    return NULL;
++#elif defined(__ANDROID__)
++    /* The process itself has Android's own VM; ours is a library of the application */
++    return dlopen("libjvm.so", RTLD_LAZY);
 +#else
 +    void *h = dlopen(NULL, RTLD_LAZY);
 +    if (h && !dlsym(h, "JNI_CreateJavaVM")) {
@@ -31,7 +34,7 @@
  static void *_jvm_dlopen(const char *java_home, const char *jvm_dir, const char *jvm_lib)
  {
          char *path = str_printf("%s" DIR_SEP "%s" DIR_SEP "%s", java_home, jvm_dir, jvm_lib);
-@@ -355,6 +372,12 @@
+@@ -355,6 +375,12 @@
      static const char jli_lib[] = "libjli";
      void *handle;
  
@@ -44,7 +47,7 @@
      /* JAVA_HOME set, use it */
      java_home = getenv("JAVA_HOME");
      if (java_home) {
-@@ -444,6 +467,13 @@
+@@ -444,6 +470,13 @@
      unsigned    path_ind;
      void       *handle = NULL;
  
@@ -58,3 +61,14 @@
      /* Application provided JAVA_HOME overrides everything else */
      if (app_java_home) {
          BD_DEBUG(DBG_BDJ, "Using application-provided JAVA_HOME '%s'\n", app_java_home);
+--- a/meson.build
++++ b/meson.build
+@@ -76,6 +76,8 @@
+     java_os = 'win32'
+ elif host_machine.system() == 'sunos'
+     java_os = 'solaris'
++elif host_machine.system() == 'android'
++    java_os = 'linux'
+ else
+     java_os = host_machine.system()
+ endif
