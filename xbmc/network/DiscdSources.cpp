@@ -13,6 +13,7 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/CurlFile.h"
+#include "filesystem/Directory.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIMessage.h"
 #include "guilib/GUIMessageIDs.h"
@@ -58,7 +59,7 @@ struct Drive
 struct Update
 {
   KODI::MESSAGING::ThreadMessageCallback message;
-  Sources found;
+  std::map<MediaSection, Sources> found;
   std::vector<Drive> drives;
 };
 
@@ -152,7 +153,7 @@ std::string GetPath(const CZeroconfBrowser::ZeroconfService& service)
 void Apply(void* userptr)
 {
   const std::unique_ptr<Update> update{static_cast<Update*>(userptr)};
-  static Sources added;
+  static std::map<MediaSection, Sources> added;
 
   ShowDrives(update->drives);
 
@@ -160,15 +161,16 @@ void Apply(void* userptr)
   bool changed{false};
   for (const MediaSection section : {MediaSection::VIDEO, MediaSection::MUSIC})
   {
-    for (const auto& [name, path] : added)
+    const Sources& found{update->found[section]};
+    for (const auto& [name, path] : added[section])
     {
-      const auto it{update->found.find(name)};
-      if (it == update->found.end() || it->second != path)
+      const auto it{found.find(name)};
+      if (it == found.end() || it->second != path)
         changed |= settings.DeleteSource(section, name, path, true);
     }
 
     // Loading a profile clears the sources, so check them each time
-    for (const auto& [name, path] : update->found)
+    for (const auto& [name, path] : found)
     {
       if (std::ranges::any_of(settings.GetSources(section), [&path](const CMediaSource& source)
                               { return source.strPath == path; }))
@@ -184,7 +186,7 @@ void Apply(void* userptr)
 
   if (changed)
   {
-    CLog::Log(LOGINFO, "CDiscdSources: {} found on the network", added.size());
+    CLog::Log(LOGINFO, "CDiscdSources: {} found on the network", added[MediaSection::MUSIC].size());
     CServiceBroker::GetAnnouncementManager()->Announce(
         ANNOUNCEMENT::SourcesEvent{ANNOUNCEMENT::EVENT::SOURCES::Updated{"sources://"}});
     if (CGUIComponent * gui{CServiceBroker::GetGUI()})
@@ -223,6 +225,7 @@ void CDiscdSources::Process()
   browser->Start();
 
   Sources known;
+  std::set<std::string> karaoke;
   while (!m_bStop)
   {
     Sources found;
@@ -241,13 +244,26 @@ void CDiscdSources::Process()
 
     std::vector<Drive> drives;
     std::set<std::string> paths; // a discd can announce itself under several names
+    Sources videos{found};
     for (const auto& [name, path] : found)
     {
-      if (paths.insert(path).second)
-        AddDrives(path, drives);
+      if (!paths.insert(path).second)
+        continue;
+      AddDrives(path, drives);
+
+      const std::string folder{path + "karaoke/"};
+      if (karaoke.contains(folder) || XFILE::CDirectory::Exists(folder, false))
+      {
+        karaoke.insert(folder);
+        videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(40877),
+                       folder);
+      }
     }
 
-    auto* update{new Update{{}, std::move(found), std::move(drives)}};
+    auto* update{new Update{{},
+                            {{MediaSection::VIDEO, std::move(videos)},
+                             {MediaSection::MUSIC, std::move(found)}},
+                            std::move(drives)}};
     update->message = {&Apply, update};
     CServiceBroker::GetAppMessenger()->PostMsg(TMSG_CALLBACK, -1, -1,
                                                static_cast<void*>(&update->message));
