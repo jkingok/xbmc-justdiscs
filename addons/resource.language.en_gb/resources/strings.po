@@ -26780,3 +26780,9 @@ msgstr ""
 msgctxt "#40877"
 msgid "Karaoke"
 msgstr ""
+
+#. Protocol in the "Add network location" dialog: discd, the DiscRevival server
+#: xbmc/network/GUIDialogNetworkSetup.cpp
+msgctxt "#40878"
+msgid "DiscRevival server (discd)"
+msgstr ""
