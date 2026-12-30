@@ -6,6 +6,8 @@ and launches the app in a booted Apple TV simulator, then drives it through
 JSON-RPC on 127.0.0.1:9090 (on by default; the simulator shares the Mac's
 loopback) and checks that:
 
+  http    the first-run password prompt turns on JSON-RPC over HTTP, which
+          refuses requests without the password
   open    the ISO opens over HTTP, VideoPlayer reports a disc menu, and
           the reads arrive as Range requests
   chapter menu button 2 ("Chapter 2") starts title 1 at chapter 2 of 3
@@ -21,6 +23,7 @@ Usage:
              [--iso DiscRevival-Test.iso] [--out results-DIR] [--keep-running]
 """
 import argparse
+import base64
 import glob
 import json
 import os
@@ -31,12 +34,16 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import range_server  # noqa: E402
 
 RPC_PORT = 9090
+HTTP_PORT = 8080
+HTTP_PASSWORD = "justdiscs"
 
 
 class KodiRPC:
@@ -172,6 +179,35 @@ def press(rpc, *methods, gap=1.0):
         time.sleep(gap)
 
 
+def set_http_password(rpc):
+    """Answer the first-run password prompt, if it's showing."""
+    modal = "System.HasActiveModalDialog"
+
+    def closed():
+        if not rpc.booleans(modal)[modal]:
+            return True
+        rpc.call("Input.SendText", {"text": HTTP_PASSWORD, "done": True})
+        return False
+
+    return wait_for(closed, 30, step=2)
+
+
+def http_ping(password=None):
+    """HTTP status of a JSONRPC.Ping, or None if nothing answers."""
+    req = urllib.request.Request(f"http://127.0.0.1:{HTTP_PORT}/jsonrpc",
+                                 json.dumps({"jsonrpc": "2.0", "id": 1, "method": "JSONRPC.Ping"}).encode(),
+                                 {"Content-Type": "application/json"})
+    if password:
+        req.add_header("Authorization", "Basic " + base64.b64encode(f"kodi:{password}".encode()).decode())
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError:
+        return None
+
+
 def stop(rpc):
     pid = rpc.player_id()
     if pid is not None:
@@ -218,7 +254,12 @@ def main():
     if not run.check("launch: JSON-RPC answers on 127.0.0.1:9090", rpc.connect(180)):
         return finish(run, a, bundle_id, started)
     time.sleep(5)  # let the home screen settle
+    run.shot("00-first-run")
+    set_http_password(rpc)
     run.shot("01-home")
+    without, with_password = http_ping(), http_ping(HTTP_PASSWORD)
+    run.check("http: JSON-RPC over HTTP needs the password", without == 401 and with_password == 200,
+              without=without, with_password=with_password)
 
     # open: menu over HTTP
     has_menu = open_disc(rpc, url)
