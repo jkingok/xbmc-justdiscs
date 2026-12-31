@@ -1,0 +1,74 @@
+--- a/src/libbluray/bdj/java/org/videolan/Libbluray.java
++++ b/src/libbluray/bdj/java/org/videolan/Libbluray.java
+@@ -133,6 +133,10 @@
+     }
+ 
+     private static void setSecurityManager(SecurityManager sm) throws Exception {
++        if (getJavaMajor() >= 24) {
++            System.err.println("Java >= 24 has no security manager, running without");
++            return;
++        }
+         try {
+             System.setSecurityManager(sm);
+             return;
+--- a/src/libbluray/bdj/java-j2se/java/awt/BDToolkit.java
++++ b/src/libbluray/bdj/java-j2se/java/awt/BDToolkit.java
+@@ -23,6 +23,7 @@
+ import java.awt.peer.KeyboardFocusManagerPeer;
+ import java.awt.peer.RobotPeer;
+ 
++import sun.awt.BDPostEventQueue;
+ import sun.awt.ComponentFactory;
+ import sun.awt.KeyboardFocusManagerPeerProvider;
+ import sun.awt.datatransfer.DataTransferer;
+@@ -39,6 +40,7 @@
+     private static final Logger logger = Logger.getLogger(BDToolkit.class.getName());
+ 
+     public BDToolkit () {
++        BDPostEventQueue.install();
+     }
+ 
+     protected void shutdown() {
+--- /dev/null
++++ b/src/libbluray/bdj/java-j2se/sun/awt/BDPostEventQueue.java
+@@ -0,0 +1,40 @@
++package sun.awt;
++
++import java.awt.AWTEvent;
++import java.awt.EventQueue;
++import java.awt.Toolkit;
++import java.lang.reflect.Field;
++
++import org.videolan.Logger;
++
++/*
++ * Java versions without AppContext have one static PostEventQueue. It is
++ * created by the SunToolkit constructor, which BDToolkit never runs, and
++ * without it AWT silently drops repaint events.
++ */
++public class BDPostEventQueue extends PostEventQueue {
++
++    private BDPostEventQueue() {
++        super(new EventQueue());
++    }
++
++    /* Repaints arrive for the shared root window, so use the calling Xlet's queue */
++    void postEvent(AWTEvent event) {
++        Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(event);
++    }
++
++    public static void install() {
++        Field field;
++        try {
++            field = SunToolkit.class.getDeclaredField("postEventQueue");
++        } catch (NoSuchFieldException e) {
++            return;
++        }
++        try {
++            field.setAccessible(true);
++            field.set(null, new BDPostEventQueue());
++        } catch (IllegalAccessException e) {
++            Logger.getLogger(BDPostEventQueue.class.getName()).error("install() failed: " + e);
++        }
++    }
++}

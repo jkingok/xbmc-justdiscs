@@ -1,0 +1,15 @@
+--- a/src/libbluray/bdj/java/org/bluray/ui/ImageFrameAccurateAnimation.java
++++ b/src/libbluray/bdj/java/org/bluray/ui/ImageFrameAccurateAnimation.java
+@@ -204,10 +204,11 @@
+                 Graphics g = new BDWindowGraphics(GUIManager.getInstance());
+                 faa.paint(g);
+                 g.dispose();
++                Toolkit.getDefaultToolkit().sync();
+ 
+                 // sleep before next image
+                 int count = 1;
+-                if (faa.params.repeatCount != null && faa.params.repeatCount.length < position) {
++                if (faa.params.repeatCount != null) {
+                     count += faa.params.repeatCount[faa.position];
+                 }
+                 for (; !ready && count > 0; count--) {

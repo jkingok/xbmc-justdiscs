@@ -29,6 +29,12 @@
 using namespace ADDON;
 using namespace KODI::MESSAGING;
 
+namespace
+{
+// discd is a WebDAV server with a fixed folder, so its locations are dav:// ones
+constexpr const char* DISCD_PROTOCOL{"discd"};
+constexpr const char* DISCD_FOLDER{"discs/"};
+} // namespace
 
 #define CONTROL_OK              28
 #define CONTROL_CANCEL          29
@@ -398,6 +404,12 @@ std::string CGUIDialogNetworkSetup::ConstructPath() const
   if (!m_path.empty())
     url.SetFileName(m_path);
 
+  if (url.IsProtocol(DISCD_PROTOCOL))
+  {
+    url.SetProtocol("dav");
+    url.SetFileName(DISCD_FOLDER);
+  }
+
   return url.Get();
 }
 
@@ -412,6 +424,11 @@ bool CGUIDialogNetworkSetup::SetPath(const std::string &path)
   }
 
   CURL url(path);
+  if (url.IsProtocol("dav") && url.GetFileName() == DISCD_FOLDER && url.GetUserName().empty())
+  {
+    url.SetProtocol(DISCD_PROTOCOL);
+    url.SetFileName("");
+  }
   m_protocol = -1;
   for (size_t i = 0; i < m_protocols.size(); ++i)
   {
@@ -489,4 +506,5 @@ void CGUIDialogNetworkSetup::UpdateAvailableProtocols()
 #ifdef HAS_FILESYSTEM_NFS
   m_protocols.emplace_back(true, false, false, false, true, 0, "nfs", 20259, "");
 #endif
+  m_protocols.emplace_back(false, false, false, true, false, 8095, DISCD_PROTOCOL, 49009, "");
 }

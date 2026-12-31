@@ -8,6 +8,7 @@
 
 #pragma once
 
+#ifdef HAS_TAGLIB
 #include <taglib/taglib.h>
 
 /*!
@@ -43,3 +44,4 @@
 #if TAGLIB_VERSION_INT >= 20302 && !defined(KODI_NO_TAGLIB_MATROSKA)
 #define HAS_TAGLIB_MATROSKA 1
 #endif
+#endif // HAS_TAGLIB

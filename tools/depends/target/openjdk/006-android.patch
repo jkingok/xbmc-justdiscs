@@ -1,0 +1,664 @@
+diff --git a/make/autoconf/flags-cflags.m4 b/make/autoconf/flags-cflags.m4
+index 423654cd5..60a3c9725 100644
+--- a/make/autoconf/flags-cflags.m4
++++ b/make/autoconf/flags-cflags.m4
+@@ -773,6 +773,10 @@ AC_DEFUN([FLAGS_SETUP_CFLAGS_CPU_DEP],
+         # Use Power8, this is the first CPU to support PPC64 LE with ELFv2 ABI.
+         $1_CFLAGS_CPU_JVM="${$1_CFLAGS_CPU_JVM} -DABI_ELFv2 -mcpu=power8 -mtune=power10"
+       fi
++      if test "x$FLAGS_CPU" = xarm; then
++        $1_CFLAGS_CPU="-fsigned-char $ARM_ARCH_TYPE_FLAGS $ARM_FLOAT_TYPE_FLAGS -DJDK_ARCH_ABI_PROP_NAME='\"\$(JDK_ARCH_ABI_PROP_NAME)\"'"
++        $1_CFLAGS_CPU_JVM="-DARM"
++      fi
+     fi
+     if test "x$OPENJDK_TARGET_OS" = xaix; then
+       $1_CFLAGS_CPU="-mcpu=pwr8"
+diff --git a/make/autoconf/libraries.m4 b/make/autoconf/libraries.m4
+index 5daacdc1c..3a1c85dae 100644
+--- a/make/autoconf/libraries.m4
++++ b/make/autoconf/libraries.m4
+@@ -75,7 +75,7 @@ AC_DEFUN_ONCE([LIB_DETERMINE_DEPENDENCIES],
+   fi
+ 
+   # Check if alsa is needed
+-  if test "x$OPENJDK_TARGET_OS" = xlinux; then
++  if test "x$OPENJDK_TARGET_OS" = xlinux && [[[ ! "$host" =~ android ]]]; then
+     NEEDS_LIB_ALSA=true
+   else
+     NEEDS_LIB_ALSA=false
+diff --git a/make/autoconf/platform.m4 b/make/autoconf/platform.m4
+index 90d5d7956..6435b7395 100644
+--- a/make/autoconf/platform.m4
++++ b/make/autoconf/platform.m4
+@@ -241,6 +241,9 @@ AC_DEFUN([PLATFORM_EXTRACT_VARS_FROM_LIBC],
+     *linux*-musl)
+       VAR_LIBC=musl
+       ;;
++    *linux*-android*)
++      VAR_LIBC=bionic
++      ;;
+     *linux*-gnu)
+       VAR_LIBC=gnu
+       ;;
+diff --git a/make/modules/java.desktop/Lib.gmk b/make/modules/java.desktop/Lib.gmk
+index 830e0553c..220b66014 100644
+--- a/make/modules/java.desktop/Lib.gmk
++++ b/make/modules/java.desktop/Lib.gmk
+@@ -37,7 +37,7 @@ $(call FillFindCache, $(wildcard $(TOPDIR)/src/java.desktop/*/native))
+ include lib/AwtLibraries.gmk
+ include lib/ClientLibraries.gmk
+ 
+-ifeq ($(call isTargetOs, aix), false)
++ifeq ($(call isTargetOs, aix)$(filter bionic, $(OPENJDK_TARGET_LIBC)), false)
+   ##############################################################################
+   # Build libjsound
+   ##############################################################################
+diff --git a/make/modules/java.desktop/lib/ClientLibraries.gmk b/make/modules/java.desktop/lib/ClientLibraries.gmk
+index 2326505d1..249dda819 100644
+--- a/make/modules/java.desktop/lib/ClientLibraries.gmk
++++ b/make/modules/java.desktop/lib/ClientLibraries.gmk
+@@ -378,6 +378,9 @@ ifeq ($(call isTargetOs, windows), true)
+ else ifeq ($(call isTargetOs, macosx), true)
+   LIBFONTMANAGER_EXCLUDE_FILES += X11FontScaler.c X11TextRenderer.c \
+       fontpath.c lcdglyph.c
++else ifeq ($(OPENJDK_TARGET_LIBC), bionic)
++  # Android resolves symbols when it loads a library, and these need libawt_headless's
++  LIBFONTMANAGER_EXCLUDE_FILES += X11FontScaler.c X11TextRenderer.c fontpath.c lcdglyph.c
+ else
+   LIBFONTMANAGER_EXCLUDE_FILES += fontpath.c lcdglyph.c
+ endif
+diff --git a/src/hotspot/cpu/arm/icache_arm.cpp b/src/hotspot/cpu/arm/icache_arm.cpp
+index 53e982475..5b54a50a2 100644
+--- a/src/hotspot/cpu/arm/icache_arm.cpp
++++ b/src/hotspot/cpu/arm/icache_arm.cpp
+@@ -30,7 +30,7 @@
+ 
+ 
+ static int icache_flush(address addr, int lines, int magic) {
+-  __builtin___clear_cache(addr, addr + (lines << ICache::log2_line_size));
++  __builtin___clear_cache((char*)addr, (char*)addr + (lines << ICache::log2_line_size));
+   return magic;
+ }
+ 
+diff --git a/src/hotspot/cpu/arm/templateInterpreterGenerator_arm.cpp b/src/hotspot/cpu/arm/templateInterpreterGenerator_arm.cpp
+index 8abefe39b..03b80dae4 100644
+--- a/src/hotspot/cpu/arm/templateInterpreterGenerator_arm.cpp
++++ b/src/hotspot/cpu/arm/templateInterpreterGenerator_arm.cpp
+@@ -135,6 +135,7 @@ address TemplateInterpreterGenerator::generate_math_entry(AbstractInterpreter::M
+ #else // !__SOFTFP__
+     __ ldr_double(D0, Address(SP));
+     __ abs_double(D0, D0);
++    __ convert_tos_to_retval(dtos);
+ #endif // __SOFTFP__
+     break;
+   case Interpreter::java_lang_math_sqrt:
+@@ -145,6 +146,7 @@ address TemplateInterpreterGenerator::generate_math_entry(AbstractInterpreter::M
+ #else // !__SOFTFP__
+     __ ldr_double(D0, Address(SP));
+     __ sqrt_double(D0, D0);
++    __ convert_tos_to_retval(dtos);
+ #endif // __SOFTFP__
+     break;
+   case Interpreter::java_lang_math_sin:
+@@ -155,22 +157,22 @@ address TemplateInterpreterGenerator::generate_math_entry(AbstractInterpreter::M
+   case Interpreter::java_lang_math_exp:
+     entry_point = __ pc();
+     use_runtime_call = true;
+-#ifdef __SOFTFP__
++#ifndef __ABI_HARD__
+     __ ldrd(R0, Address(SP));
+-#else // !__SOFTFP__
++#else // __ABI_HARD__
+     __ ldr_double(D0, Address(SP));
+-#endif // __SOFTFP__
++#endif // !__ABI_HARD__
+     break;
+   case Interpreter::java_lang_math_pow:
+     entry_point = __ pc();
+     use_runtime_call = true;
+-#ifdef __SOFTFP__
++#ifndef __ABI_HARD__
+     __ ldrd(R0, Address(SP, 2 * Interpreter::stackElementSize));
+     __ ldrd(R2, Address(SP));
+-#else // !__SOFTFP__
++#else // __ABI_HARD__
+     __ ldr_double(D0, Address(SP, 2 * Interpreter::stackElementSize));
+     __ ldr_double(D1, Address(SP));
+-#endif // __SOFTFP__
++#endif // !__ABI_HARD__
+     break;
+   case Interpreter::java_lang_math_fmaD:
+   case Interpreter::java_lang_math_fmaF:
+diff --git a/src/hotspot/os/linux/os_linux.cpp b/src/hotspot/os/linux/os_linux.cpp
+index ba48f2b4e..230b89790 100644
+--- a/src/hotspot/os/linux/os_linux.cpp
++++ b/src/hotspot/os/linux/os_linux.cpp
+@@ -650,6 +650,18 @@ void os::init_system_properties_values() {
+   char *buf = NEW_C_HEAP_ARRAY(char, bufsize, mtInternal);
+ 
+   // sysclasspath, java_home, dll_dir
++#ifdef __ANDROID__
++  // An app has all its native libraries in one folder, and the rest of the JDK in another
++  if (const char* java_home = ::getenv("JAVA_HOME")) {
++    os::jvm_path(buf, bufsize);
++    *strrchr(buf, '/') = '\0';
++    Arguments::set_dll_dir(buf);
++    Arguments::set_java_home(java_home);
++    if (!set_boot_path('/', ':')) {
++      vm_exit_during_initialization("Failed setting boot class path.", nullptr);
++    }
++  } else
++#endif
+   {
+     char *pslash;
+     os::jvm_path(buf, bufsize);
+@@ -729,6 +741,10 @@ void os::init_system_properties_values() {
+ 
+ void os::Linux::libpthread_init() {
+   // Save glibc and pthread version strings.
++#ifdef __ANDROID__
++  os::Linux::set_libc_version("bionic");
++  os::Linux::set_libpthread_version("bionic");
++#else
+ #if !defined(_CS_GNU_LIBC_VERSION) || \
+     !defined(_CS_GNU_LIBPTHREAD_VERSION)
+   #error "glibc too old (< 2.3.2)"
+@@ -752,6 +768,7 @@ void os::Linux::libpthread_init() {
+   confstr(_CS_GNU_LIBPTHREAD_VERSION, str, n);
+   os::Linux::set_libpthread_version(str);
+ #endif
++#endif // __ANDROID__
+ }
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -2025,6 +2042,9 @@ void * os::Linux::dll_load_in_vmthread(const char *filename, char *ebuf,
+ }
+ 
+ const char* os::Linux::dll_path(void* lib) {
++#ifdef __ANDROID__
++  return nullptr;
++#else
+   struct link_map *lmap;
+   const char* l_path = nullptr;
+   assert(lib != nullptr, "dll_path parameter must not be null");
+@@ -2034,6 +2054,7 @@ const char* os::Linux::dll_path(void* lib) {
+     l_path = lmap->l_name;
+   }
+   return l_path;
++#endif
+ }
+ 
+ static unsigned count_newlines(const char* s) {
+@@ -5109,7 +5130,11 @@ bool os::is_thread_cpu_time_supported() {
+ // Linux doesn't yet have a (official) notion of processor sets,
+ // so just return the system wide load average.
+ int os::loadavg(double loadavg[], int nelem) {
++#ifdef __ANDROID__
++  return -1;
++#else
+   return ::getloadavg(loadavg, nelem);
++#endif
+ }
+ 
+ // Get the default path to the core file
+diff --git a/src/hotspot/os/posix/os_posix.cpp b/src/hotspot/os/posix/os_posix.cpp
+index 1eee76b46..74746117f 100644
+--- a/src/hotspot/os/posix/os_posix.cpp
++++ b/src/hotspot/os/posix/os_posix.cpp
+@@ -2149,6 +2149,9 @@ char** os::get_environ() { return environ; }
+ //        -this function is unsafe to use in non-error situations, mainly
+ //         because the child process will inherit all parent descriptors.
+ int os::fork_and_exec(const char* cmd) {
++#ifdef __ANDROID__
++  return -1;
++#else
+   const char* argv[4] = {"sh", "-c", cmd, nullptr};
+   pid_t pid = -1;
+   char** env = os::get_environ();
+@@ -2185,6 +2188,7 @@ int os::fork_and_exec(const char* cmd) {
+     // Don't log, we are inside error handling
+     return -1;
+   }
++#endif
+ }
+ 
+ bool os::message_box(const char* title, const char* message) {
+diff --git a/src/hotspot/os_cpu/linux_arm/linux_arm_32.S b/src/hotspot/os_cpu/linux_arm/linux_arm_32.S
+index a866858da..db3a44c71 100644
+--- a/src/hotspot/os_cpu/linux_arm/linux_arm_32.S
++++ b/src/hotspot/os_cpu/linux_arm/linux_arm_32.S
+@@ -66,7 +66,7 @@ dw_f2b_loop_32:
+         stmia to!, {r3 - r9, ip}
+         bgt     dw_f2b_loop_32
+ dw_f2b_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     disjoint_words_finish
+         cmp     r2, #16
+         blt	disjoint_words_small
+@@ -114,7 +114,7 @@ cw_f2b_loop_32:
+         stmia to!, {r3 - r9, ip}
+         bgt     cw_f2b_loop_32
+ cw_f2b_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     conjoint_words_finish
+         cmp     r2, #16
+         blt	conjoint_words_small
+@@ -147,7 +147,7 @@ cw_b2f_loop_32:
+         stmdb to!, {r3-r9,ip}
+         bgt     cw_b2f_loop_32
+ cw_b2f_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     conjoint_words_finish
+         cmp     r2, #16
+         blt	cw_b2f_copy_small
+@@ -199,7 +199,7 @@ cs_f2b_loop_32:
+         stmia to!, {r3 - r9, ip}
+         bgt     cs_f2b_loop_32
+ cs_f2b_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     conjoint_shorts_finish
+         movs    r6, r2, lsr #3
+         .align 3
+@@ -215,11 +215,11 @@ cs_f2b_4:
+         beq     conjoint_shorts_finish
+         cmp     r2, #4
+         ldrh    r3, [from], #2
+-        ldrgeh  r4, [from], #2
+-        ldrgth  r5, [from], #2
++        ldrhge  r4, [from], #2
++        ldrhgt  r5, [from], #2
+         strh    r3, [to], #2
+-        strgeh  r4, [to], #2
+-        strgth  r5, [to], #2
++        strhge  r4, [to], #2
++        strhgt  r5, [to], #2
+         b       conjoint_shorts_finish
+ 
+         # Destination not aligned
+@@ -277,11 +277,11 @@ cs_f2b_4_u:
+         beq     conjoint_shorts_finish
+         cmp     r2, #4
+         ldrh    r3, [from], #2
+-        ldrgeh  r4, [from], #2
+-        ldrgth  r5, [from], #2
++        ldrhge  r4, [from], #2
++        ldrhgt  r5, [from], #2
+         strh    r3, [to], #2
+-        strgeh  r4, [to], #2
+-        strgth  r5, [to], #2
++        strhge  r4, [to], #2
++        strhgt  r5, [to], #2
+         b       conjoint_shorts_finish
+ 
+         # Src and dest overlap, copy in a descending order
+@@ -304,7 +304,7 @@ cs_b2f_loop_32:
+         stmdb to!, {r3-r9,ip}
+         bgt     cs_b2f_loop_32
+ cs_b2f_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     conjoint_shorts_finish
+         cmp     r2, #24
+         blt     cs_b2f_16
+@@ -330,11 +330,11 @@ cs_b2f_8:
+ cs_b2f_all_copy:
+         cmp     r2, #4
+         ldrh    r3, [from, #-2]!
+-        ldrgeh  r4, [from, #-2]!
+-        ldrgth  r5, [from, #-2]!
++        ldrhge  r4, [from, #-2]!
++        ldrhgt  r5, [from, #-2]!
+         strh    r3, [to, #-2]!
+-        strgeh  r4, [to, #-2]!
+-        strgth  r5, [to, #-2]!
++        strhge  r4, [to, #-2]!
++        strhgt  r5, [to, #-2]!
+         b       conjoint_shorts_finish
+ 
+         # Destination not aligned
+@@ -369,7 +369,7 @@ cs_b2f_16_loop_u:
+         bgt     cs_b2f_16_loop_u
+         beq     conjoint_shorts_finish
+ cs_b2f_16_loop_u_finished:
+-        addlts  r2, #16
++        addslt  r2, #16
+         ldr     r3, [from]
+         cmp     r2, #10
+         blt     cs_b2f_2_u_loop
+@@ -432,7 +432,7 @@ cl_f2b_loop_32:
+         stmia to!, {r3 - r9, ip}
+         bgt     cl_f2b_loop_32
+ cl_f2b_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     conjoint_longs_finish
+ conjoint_longs_small:
+         cmp     r2, #16
+@@ -465,7 +465,7 @@ cl_b2f_loop_32:
+         stmdb 	to!, {r3 - r9, ip}
+         bgt     cl_b2f_loop_32
+ cl_b2f_loop_32_finish:
+-        addlts  r2, #32
++        addslt  r2, #32
+         beq     conjoint_longs_finish
+         cmp     r2, #16
+         blt	cl_b2f_copy_8
+diff --git a/src/hotspot/os_cpu/linux_arm/os_linux_arm.cpp b/src/hotspot/os_cpu/linux_arm/os_linux_arm.cpp
+index 41a4dbea3..f699e085a 100644
+--- a/src/hotspot/os_cpu/linux_arm/os_linux_arm.cpp
++++ b/src/hotspot/os_cpu/linux_arm/os_linux_arm.cpp
+@@ -70,7 +70,6 @@
+ # include <pwd.h>
+ # include <poll.h>
+ # include <ucontext.h>
+-# include <fpu_control.h>
+ # include <asm/ptrace.h>
+ 
+ #define SPELL_REG_SP  "sp"
+@@ -88,7 +87,9 @@ enum {
+ #endif
+ 
+ address os::current_stack_pointer() {
+-  register address sp __asm__ (SPELL_REG_SP);
++  // clang only honours register variables as operands of an asm statement
++  address sp;
++  __asm__ volatile ("mov %0, " SPELL_REG_SP : "=r" (sp));
+   return sp;
+ }
+ 
+@@ -247,7 +248,8 @@ frame os::current_frame() {
+   // We can't reliably get anything from a thumb C frame.
+   return frame();
+ #else
+-  register intptr_t* fp __asm__ (SPELL_REG_FP);
++  intptr_t* fp;
++  __asm__ volatile ("mov %0, " SPELL_REG_FP : "=r" (fp));
+   // fp is for os::current_frame. We want the fp for our caller.
+   frame myframe((intptr_t*)os::current_stack_pointer(), fp + C_frame_offset,
+                  CAST_FROM_FN_PTR(address, os::current_frame));
+@@ -444,8 +446,8 @@ void os::setup_fpu() {
+ #if !defined(__SOFTFP__) && defined(__VFP_FP__)
+   // Turn on IEEE-754 compliant VFP mode
+   __asm__ volatile (
+-    "mov %%r0, #0;"
+-    "fmxr fpscr, %%r0"
++    "mov r0, #0;"
++    "vmsr fpscr, r0"
+     : /* no output */ : /* no input */ : "r0"
+   );
+ #endif
+diff --git a/src/hotspot/share/compiler/compilationPolicy.cpp b/src/hotspot/share/compiler/compilationPolicy.cpp
+index 94e734aaa..c714208e8 100644
+--- a/src/hotspot/share/compiler/compilationPolicy.cpp
++++ b/src/hotspot/share/compiler/compilationPolicy.cpp
+@@ -560,7 +560,8 @@ void CompilationPolicy::initialize() {
+     // available cores can result in the exhaustion of the address space
+     /// available to the VM and thus cause the VM to crash.
+     if (FLAG_IS_DEFAULT(CICompilerCount)) {
+-      count = 3;
++      // CICompilerCount may not exceed the number of active processors by much
++      count = c1_only ? 1 : 3;
+       FLAG_SET_ERGO(CICompilerCount, count);
+     }
+ #endif // _LP64
+diff --git a/src/hotspot/share/utilities/compilerWarnings.hpp b/src/hotspot/share/utilities/compilerWarnings.hpp
+index 3a2a94164..0a8fada46 100644
+--- a/src/hotspot/share/utilities/compilerWarnings.hpp
++++ b/src/hotspot/share/utilities/compilerWarnings.hpp
+@@ -128,7 +128,11 @@
+ 
+ // Both Linux and AIX C libraries declare functions noexcept.
+ // Neither BSD nor Windows C libraries declare functions noexcept.
++#ifdef __ANDROID__
++#define FORBIDDEN_FUNCTION_COND_NOEXCEPT_noexcept
++#else
+ #define FORBIDDEN_FUNCTION_COND_NOEXCEPT_noexcept NOT_WINDOWS(NOT_BSD(noexcept))
++#endif
+ #define FORBIDDEN_FUNCTION_COND_NOEXCEPT_
+ 
+ #ifndef FORBIDDEN_FUNCTION_IMPORT_SPEC
+diff --git a/src/hotspot/share/utilities/elfFile.hpp b/src/hotspot/share/utilities/elfFile.hpp
+index 0bfa821e2..98bfc1686 100644
+--- a/src/hotspot/share/utilities/elfFile.hpp
++++ b/src/hotspot/share/utilities/elfFile.hpp
+@@ -65,6 +65,13 @@ typedef Elf32_Sym       Elf_Sym;
+ #if !defined(_ALLBSD_SOURCE) || defined(__APPLE__)
+ #define ELF_ST_TYPE ELF32_ST_TYPE
+ #endif
++
++#endif
++
++#ifdef __ANDROID__
++// Bionic defines ELF32_ST_TYPE and ELF64_ST_TYPE by this name
++#undef ELF_ST_TYPE
++#define ELF_ST_TYPE(info) ((info) & 0xf)
+ #endif
+ 
+ #include "globalDefinitions.hpp"
+diff --git a/src/java.base/unix/native/libjava/ProcessImpl_md.c b/src/java.base/unix/native/libjava/ProcessImpl_md.c
+index 69af948d2..e620698af 100644
+--- a/src/java.base/unix/native/libjava/ProcessImpl_md.c
++++ b/src/java.base/unix/native/libjava/ProcessImpl_md.c
+@@ -51,6 +51,13 @@
+ #include "childproc.h"
+ #include "childproc_errorcodes.h"
+ 
++/* Android has posix_spawn only since API level 28: fail as if there were no process to spare */
++#ifdef __ANDROID__
++#define posix_spawn(pid, path, actions, attr, argv, env) (*(pid) = -1, ENOTSUP)
++#define posix_spawn_file_actions_init(actions) 0
++#define posix_spawn_file_actions_adddup2(actions, from, to) 0
++#endif
++
+ /*
+  *
+  * When starting a child on Unix, we need to do three things:
+diff --git a/src/java.base/unix/native/libjava/java_props_md.c b/src/java.base/unix/native/libjava/java_props_md.c
+index 1cbc3665e..171dfb797 100644
+--- a/src/java.base/unix/native/libjava/java_props_md.c
++++ b/src/java.base/unix/native/libjava/java_props_md.c
+@@ -288,7 +288,11 @@ static int ParseLocale(JNIEnv* env, int cat, char ** std_language, char ** std_s
+         if (strcmp(p, "ISO8859-15") == 0)
+             p = "ISO8859-15";
+         else
++#ifdef __ANDROID__
++            p = "UTF-8"; // nl_langinfo is only there since API level 26
++#else
+             p = nl_langinfo(CODESET);
++#endif
+ 
+         /* Convert the bare "646" used on Solaris to a proper IANA name */
+         if (strcmp(p, "646") == 0)
+@@ -372,6 +376,12 @@ GetJavaProperties(JNIEnv *env)
+ 
+     /* tmp dir */
+     sprops.tmp_dir = P_tmpdir;
++#ifdef __ANDROID__
++    // There is no shared temporary directory, each application has its own
++    if (getenv("TMPDIR") != NULL) {
++        sprops.tmp_dir = getenv("TMPDIR");
++    }
++#endif
+ #ifdef MACOSX
+     /* darwin has a per-user temp dir */
+     static char tmp_path[PATH_MAX];
+diff --git a/src/java.base/unix/native/libjava/jni_util_md.c b/src/java.base/unix/native/libjava/jni_util_md.c
+index 7195b3def..5630d6048 100644
+--- a/src/java.base/unix/native/libjava/jni_util_md.c
++++ b/src/java.base/unix/native/libjava/jni_util_md.c
+@@ -31,7 +31,11 @@
+ #include "jni_util.h"
+ #include "dlfcn.h"
+ 
+-#if defined(LINUX) && (defined(_GNU_SOURCE) || \
++#if defined(__ANDROID__)
++/* Bionic's XSI strerror_r is exported as strerror_r itself (the GNU one is __gnu_strerror_r) */
++extern int xsi_strerror_r(int, char *, size_t) __asm__("strerror_r");
++#define strerror_r(a, b, c) xsi_strerror_r((a), (b), (c))
++#elif defined(LINUX) && (defined(_GNU_SOURCE) || \
+          (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE < 200112L \
+              && defined(_XOPEN_SOURCE) && _XOPEN_SOURCE < 600))
+ extern int __xpg_strerror_r(int, char *, size_t);
+diff --git a/src/java.base/unix/native/libnet/net_util_md.h b/src/java.base/unix/native/libnet/net_util_md.h
+index 639cf0051..3ff9ad0cd 100644
+--- a/src/java.base/unix/native/libnet/net_util_md.h
++++ b/src/java.base/unix/native/libnet/net_util_md.h
+@@ -27,6 +27,7 @@
+ #define NET_UTILS_MD_H
+ 
+ #include <netdb.h>
++#include <netinet/in.h>
+ #include <poll.h>
+ #include <sys/socket.h>
+ 
+diff --git a/src/java.desktop/share/native/libfontmanager/sunFont.c b/src/java.desktop/share/native/libfontmanager/sunFont.c
+index 1fe4cc7df..fba5edca9 100644
+--- a/src/java.desktop/share/native/libfontmanager/sunFont.c
++++ b/src/java.desktop/share/native/libfontmanager/sunFont.c
+@@ -35,7 +35,12 @@
+ #include "sun_font_StrikeCache.h"
+ 
+ static void *theNullScalerContext = NULL;
++#ifdef __ANDROID__
++// Only windows, which are never there, cache glyphs in cells
++#define AccelGlyphCache_RemoveAllCellInfos(glyph)
++#else
+ extern void AccelGlyphCache_RemoveAllCellInfos(GlyphInfo *glyph);
++#endif
+ 
+ /*
+  * Declare library specific JNI_Onload entry if static build
+diff --git a/src/java.desktop/unix/classes/sun/font/FontConfigManager.java b/src/java.desktop/unix/classes/sun/font/FontConfigManager.java
+index aa3693743..8634b5ed2 100644
+--- a/src/java.desktop/unix/classes/sun/font/FontConfigManager.java
++++ b/src/java.desktop/unix/classes/sun/font/FontConfigManager.java
+@@ -189,6 +189,7 @@ public synchronized void initFontConfigFonts(boolean includeFallbacks) {
+             fontArr[i].style = i % 4; // depends on array order.
+         }
+         getFontConfig(getFCLocaleStr(), fcInfo, fontArr, includeFallbacks);
++        useJREFonts(fontArr);
+         FontConfigFont anyFont = null;
+         /* If don't find anything (eg no libfontconfig), then just return */
+         for (int i = 0; i< fontArr.length; i++) {
+@@ -242,6 +243,24 @@ public synchronized void initFontConfigFonts(boolean includeFallbacks) {
+         }
+     }
+ 
++    /* Android has no libfontconfig: use the fonts in lib/fonts instead */
++    private static void useJREFonts(FcCompFont[] fontArr) {
++        String[] families = { "LucidaSans", "LucidaBright", "LucidaTypewriter" };
++        for (int i = 0; i < fontArr.length; i++) {
++            java.io.File file = new java.io.File(System.getProperty("java.home"),
++                                                 "lib/fonts/" + families[i / 4] + "Regular.ttf");
++            if (fontArr[i].firstFont == null && file.exists()) {
++                FontConfigFont font = new FontConfigFont();
++                font.familyName = families[i / 4];
++                font.styleStr = "Regular";
++                font.fullName = families[i / 4];
++                font.fontFile = file.getPath();
++                fontArr[i].firstFont = font;
++                fontArr[i].allFonts = new FontConfigFont[] { font };
++            }
++        }
++    }
++
+     public PhysicalFont registerFromFcInfo(FcCompFont fcInfo) {
+ 
+         SunFontManager fm = SunFontManager.getInstance();
+diff --git a/src/java.desktop/unix/native/libawt/awt/awt_LoadLibrary.c b/src/java.desktop/unix/native/libawt/awt/awt_LoadLibrary.c
+index af50fdbb5..89d6d504b 100644
+--- a/src/java.desktop/unix/native/libawt/awt/awt_LoadLibrary.c
++++ b/src/java.desktop/unix/native/libawt/awt/awt_LoadLibrary.c
+@@ -121,6 +121,8 @@ AWT_OnLoad(JavaVM *vm, void *reserved)
+ 
+ #ifdef MACOSX
+     tk = LWAWT_PATH;
++#elif defined(__ANDROID__)
++    tk = HEADLESS_PATH;
+ #else
+     tk = XAWT_PATH;
+ 
+diff --git a/src/java.desktop/unix/native/libawt_headless/awt/android_initIDs.c b/src/java.desktop/unix/native/libawt_headless/awt/android_initIDs.c
+new file mode 100644
+index 000000000..7fb002547
+--- /dev/null
++++ b/src/java.desktop/unix/native/libawt_headless/awt/android_initIDs.c
+@@ -0,0 +1,74 @@
++/*
++ * Copyright (c) 1997, 2023, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++#ifdef __ANDROID__
++
++#include "jni.h"
++
++/*
++ * Android has no native AWT windows, so nothing reads the fields these cache. An
++ * app with its own toolkit still loads the classes, which call them.
++ */
++#define INIT_IDS(name) \
++    JNIEXPORT void JNICALL name(JNIEnv *env, jclass cls) \
++    { \
++    }
++
++INIT_IDS(Java_java_awt_AWTEvent_initIDs)
++INIT_IDS(Java_java_awt_Checkbox_initIDs)
++INIT_IDS(Java_java_awt_Component_initIDs)
++INIT_IDS(Java_java_awt_Container_initIDs)
++INIT_IDS(Java_java_awt_Cursor_initIDs)
++INIT_IDS(Java_java_awt_Dialog_initIDs)
++INIT_IDS(Java_java_awt_Event_initIDs)
++INIT_IDS(Java_java_awt_Frame_initIDs)
++INIT_IDS(Java_java_awt_Insets_initIDs)
++INIT_IDS(Java_java_awt_MenuItem_initIDs)
++INIT_IDS(Java_java_awt_Menu_initIDs)
++INIT_IDS(Java_java_awt_ScrollPane_initIDs)
++INIT_IDS(Java_java_awt_Scrollbar_initIDs)
++INIT_IDS(Java_java_awt_TextArea_initIDs)
++INIT_IDS(Java_java_awt_TrayIcon_initIDs)
++INIT_IDS(Java_java_awt_Window_initIDs)
++INIT_IDS(Java_java_awt_event_InputEvent_initIDs)
++INIT_IDS(Java_java_awt_event_KeyEvent_initIDs)
++
++JNIEXPORT void JNICALL
++Java_java_awt_AWTEvent_nativeSetSource(JNIEnv *env, jobject self, jobject newSource)
++{
++}
++
++JNIEXPORT void JNICALL
++Java_java_awt_Cursor_finalizeImpl(JNIEnv *env, jclass cls, jlong pData)
++{
++}
++
++/* Called by every Window.show() */
++JNIEXPORT void JNICALL
++Java_sun_awt_SunToolkit_closeSplashScreen(JNIEnv *env, jclass cls)
++{
++}
++
++#endif

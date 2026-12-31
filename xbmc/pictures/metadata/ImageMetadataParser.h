@@ -13,7 +13,9 @@
 #include <memory>
 #include <string>
 
+#ifdef HAS_EXIV2
 #include <exiv2/exiv2.hpp>
+#endif
 
 class CImageMetadataParser
 {
@@ -22,6 +24,7 @@ public:
 
   static std::unique_ptr<ImageMetadata> ExtractMetadata(const std::string& picFileName);
 
+#ifdef HAS_EXIV2
 private:
   CImageMetadataParser();
   void ExtractCommonMetadata(Exiv2::Image& image);
@@ -32,4 +35,5 @@ private:
   float m_focalPlaneXRes{0.0};
   float m_focalPlaneUnits{0};
   std::unique_ptr<ImageMetadata> m_imageMetadata;
+#endif
 };

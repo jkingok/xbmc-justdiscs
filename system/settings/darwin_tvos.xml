@@ -89,6 +89,14 @@
       </group>
     </category>
     <category id="discs">
+      <group id="2" label="14234">
+        <setting id="bluray.playerregion">
+          <default>2</default> <!-- region B -->
+        </setting>
+        <setting id="disc.playback">
+          <default>2</default> <!-- show disc menu -->
+        </setting>
+      </group>
       <group id="3" label="620">
         <visible>false</visible>
       </group>
@@ -97,6 +105,13 @@
   <section id="services" label="14036" help="36319">
     <category id="airplay" label="1273" help="36602">
       <visible>false</visible>
+    </category>
+    <category id="control">
+      <group id="1">
+        <setting id="services.webserver">
+          <default>true</default>
+        </setting>
+      </group>
     </category>
   </section>
   <section id="system">

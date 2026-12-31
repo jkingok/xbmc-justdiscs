@@ -1,0 +1,699 @@
+--- a/make/modules/java.desktop/Lib.gmk
++++ b/make/modules/java.desktop/Lib.gmk
+@@ -34,7 +34,7 @@
+ ################################################################################
+ # Create the AWT/2D libraries
+ 
+-ifeq ($(call isTargetOs, android ios), false)
++ifeq ($(call isTargetOs, android), false)
+   include lib/AwtLibraries.gmk
+   include lib/ClientLibraries.gmk
+ endif
+--- a/make/modules/java.desktop/lib/AwtLibraries.gmk
++++ b/make/modules/java.desktop/lib/AwtLibraries.gmk
+@@ -61,7 +61,14 @@
+       #
+ endif
+ 
+-ifeq ($(call isTargetOs, linux macosx aix), true)
++# No libawt_headless on iOS: what libfontmanager needs of it
++ifeq ($(call isTargetOs, ios), true)
++  LIBAWT_EXTRA_SRC += \
++      $(TOPDIR)/src/$(MODULE)/share/native/common/font \
++      #
++endif
++
++ifeq ($(call isTargetOs, linux macosx ios aix), true)
+   LIBAWT_EXCLUDE_FILES += awt_Font.c CUPSfuncs.c fontpath.c X11Color.c
+ endif
+ 
+@@ -88,7 +95,7 @@
+ 
+ LIBAWT_CFLAGS := -D__MEDIALIB_OLD_NAMES -D__USE_J2D_NAMES -DMLIB_NO_LIBSUNMATH
+ 
+-ifeq ($(ENABLE_HEADLESS_ONLY), true)
++ifneq ($(filter true, $(ENABLE_HEADLESS_ONLY) $(call isTargetOs, ios)), )
+   LIBAWT_CFLAGS += -DHEADLESS
+ endif
+ 
+@@ -162,7 +169,7 @@
+ TARGETS += $(BUILD_LIBAWT)
+ 
+ # Mac and Windows only use the native AWT lib, do not build libawt_headless
+-ifeq ($(call isTargetOs, windows macosx), false)
++ifeq ($(call isTargetOs, windows macosx ios), false)
+   ##############################################################################
+   ## Build libawt_headless
+   ##############################################################################
+@@ -225,7 +232,7 @@
+   TARGETS += $(BUILD_LIBAWT_HEADLESS)
+ endif
+ 
+-ifeq ($(call isTargetOs, windows macosx)+$(ENABLE_HEADLESS_ONLY), false+false)
++ifeq ($(call isTargetOs, windows macosx ios)+$(ENABLE_HEADLESS_ONLY), false+false)
+   ##############################################################################
+   ## Build libawt_xawt
+   ##############################################################################
+@@ -392,6 +399,8 @@
+   TARGETS += $(BUILD_LIBAWT_LWAWT)
+ endif
+ 
++# No native windows on iOS, so no jawt
++ifeq ($(call isTargetOs, ios), false)
+ ################################################################################
+ ## Build libjawt
+ ################################################################################
+@@ -473,6 +482,8 @@
+   TARGETS += $(COPY_JAWT_LIB)
+ endif
+ 
++endif # !ios
++
+ ################################################################################
+ 
+ endif # include guard
+--- a/make/modules/java.desktop/lib/ClientLibraries.gmk
++++ b/make/modules/java.desktop/lib/ClientLibraries.gmk
+@@ -137,7 +137,7 @@
+ ## Build libsplashscreen
+ ################################################################################
+ 
+-ifeq ($(ENABLE_HEADLESS_ONLY), false)
++ifeq ($(ENABLE_HEADLESS_ONLY)+$(call isTargetOs, ios), false+false)
+   LIBSPLASHSCREEN_EXTRA_SRC := \
+       common/awt/systemscale \
+       #
+@@ -315,7 +315,7 @@
+         -DHAVE_SYSCONF -DHAVE_SYS_MMAN_H -DHAVE_UNISTD_H \
+         -DHB_NO_PRAGMA_GCC_DIAGNOSTIC
+   endif
+-  ifeq ($(call isTargetOs, linux macosx), true)
++  ifeq ($(call isTargetOs, linux macosx ios), true)
+     HARFBUZZ_CFLAGS += -DHAVE_INTEL_ATOMIC_PRIMITIVES -DHB_NO_VISIBILITY
+   endif
+ 
+@@ -375,7 +375,7 @@
+ 
+ ifeq ($(call isTargetOs, windows), true)
+   LIBFONTMANAGER_EXCLUDE_FILES += X11FontScaler.c X11TextRenderer.c
+-else ifeq ($(call isTargetOs, macosx), true)
++else ifeq ($(call isTargetOs, macosx ios), true)
+   LIBFONTMANAGER_EXCLUDE_FILES += X11FontScaler.c X11TextRenderer.c \
+       fontpath.c lcdglyph.c
+ else
+--- a/src/java.base/unix/native/libjava/java_props_md.c
++++ b/src/java.base/unix/native/libjava/java_props_md.c
+@@ -376,14 +376,14 @@ GetJavaProperties(JNIEnv *env)
+ 
+     /* tmp dir */
+     sprops.tmp_dir = P_tmpdir;
+-#ifdef MACOSX
++#ifdef __APPLE__
+     /* darwin has a per-user temp dir */
+     static char tmp_path[PATH_MAX];
+     int pathSize = confstr(_CS_DARWIN_USER_TEMP_DIR, tmp_path, PATH_MAX);
+     if (pathSize > 0 && pathSize <= PATH_MAX) {
+         sprops.tmp_dir = tmp_path;
+     }
+-#endif /* MACOSX */
++#endif /* __APPLE__ */
+ 
+     /* patches/service packs installed */
+     sprops.patch_level = NULL;      // leave it undefined
+--- a/src/java.desktop/share/native/common/awt/medialib/mlib_sys.c
++++ b/src/java.desktop/share/native/common/awt/medialib/mlib_sys.c
+@@ -26,7 +26,7 @@
+ 
+ #include <stdlib.h>
+ #include <string.h>
+-#ifdef MACOSX
++#ifdef __APPLE__
+ #include <unistd.h>
+ #include <sys/param.h>
+ #else
+@@ -79,7 +79,7 @@
+    * aligned for the storage of any type of object (see 'man malloc').
+    */
+   return (void *) malloc(size);
+-#elif defined(MACOSX)
++#elif defined(__APPLE__)
+   return valloc(size);
+ #else
+   return (void *) memalign(8, size);
+--- a/src/java.prefs/share/classes/java/util/prefs/Preferences.java
++++ b/src/java.prefs/share/classes/java/util/prefs/Preferences.java
+@@ -265,7 +265,7 @@
+         // 3. Use platform-specific system-wide default
+         String platformFactory = switch (OperatingSystem.current()) {
+             case WINDOWS -> "java.util.prefs.WindowsPreferencesFactory";
+-            case MACOS -> "java.util.prefs.MacOSXPreferencesFactory";
++            case MACOS, IOS -> "java.util.prefs.MacOSXPreferencesFactory";
+             default -> "java.util.prefs.FileSystemPreferencesFactory";
+         };
+         try {
+--- /dev/null
++++ b/src/java.desktop/ios/classes/sun/awt/IOSGraphicsEnvironment.java
+@@ -0,0 +1,50 @@
++/*
++ * Copyright (c) 2021, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++package sun.awt;
++
++import java.awt.AWTError;
++import java.awt.GraphicsDevice;
++
++import sun.java2d.SunGraphicsEnvironment;
++
++/** Draws into images only: there are no screens. */
++public final class IOSGraphicsEnvironment extends SunGraphicsEnvironment {
++
++    @Override
++    protected int getNumScreens() {
++        return 0;
++    }
++
++    @Override
++    protected GraphicsDevice makeScreenDevice(int screennum) {
++        throw new AWTError("no screen devices");
++    }
++
++    @Override
++    public boolean isDisplayLocal() {
++        return false;
++    }
++}
+--- /dev/null
++++ b/src/java.desktop/ios/classes/sun/awt/IOSToolkit.java
+@@ -0,0 +1,143 @@
++/*
++ * Copyright (c) 2021, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++package sun.awt;
++
++import java.awt.AWTException;
++import java.awt.Dialog;
++import java.awt.Font;
++import java.awt.Frame;
++import java.awt.HeadlessException;
++import java.awt.JobAttributes;
++import java.awt.PageAttributes;
++import java.awt.PrintJob;
++import java.awt.SystemTray;
++import java.awt.TrayIcon;
++import java.awt.Window;
++import java.awt.datatransfer.Clipboard;
++import java.awt.font.TextAttribute;
++import java.awt.im.InputMethodHighlight;
++import java.awt.im.spi.InputMethodDescriptor;
++import java.awt.peer.FramePeer;
++import java.awt.peer.KeyboardFocusManagerPeer;
++import java.awt.peer.SystemTrayPeer;
++import java.awt.peer.TrayIconPeer;
++import java.util.Map;
++import java.util.Properties;
++
++/** The images and fonts of SunToolkit, without windows. */
++public final class IOSToolkit extends SunToolkit {
++
++    @Override
++    public FramePeer createLightweightFrame(LightweightFrame target) {
++        throw new HeadlessException();
++    }
++
++    @Override
++    public TrayIconPeer createTrayIcon(TrayIcon target) throws AWTException {
++        throw new HeadlessException();
++    }
++
++    @Override
++    public SystemTrayPeer createSystemTray(SystemTray target) {
++        throw new HeadlessException();
++    }
++
++    @Override
++    public boolean isTraySupported() {
++        return false;
++    }
++
++    @Override
++    public KeyboardFocusManagerPeer getKeyboardFocusManagerPeer() {
++        throw new HeadlessException();
++    }
++
++    @Override
++    protected boolean syncNativeQueue(long timeout) {
++        return false;
++    }
++
++    @Override
++    public void grab(Window w) {
++    }
++
++    @Override
++    public void ungrab(Window w) {
++    }
++
++    @Override
++    public boolean isDesktopSupported() {
++        return false;
++    }
++
++    @Override
++    public boolean isTaskbarSupported() {
++        return false;
++    }
++
++    @Override
++    public int getScreenResolution() {
++        throw new HeadlessException();
++    }
++
++    @Override
++    public void sync() {
++    }
++
++    @Override
++    public void beep() {
++    }
++
++    @Override
++    public Clipboard getSystemClipboard() {
++        throw new HeadlessException();
++    }
++
++    @Override
++    public PrintJob getPrintJob(Frame frame, String jobtitle, Properties props) {
++        throw new HeadlessException();
++    }
++
++    @Override
++    public boolean isModalityTypeSupported(Dialog.ModalityType modalityType) {
++        return false;
++    }
++
++    @Override
++    public boolean isModalExclusionTypeSupported(Dialog.ModalExclusionType modalExclusionType) {
++        return false;
++    }
++
++    @Override
++    public Map<TextAttribute, ?> mapInputMethodHighlight(InputMethodHighlight highlight) {
++        return null;
++    }
++
++    @Override
++    public InputMethodDescriptor getInputMethodAdapterDescriptor() {
++        return null;
++    }
++}
+--- /dev/null
++++ b/src/java.desktop/ios/classes/sun/awt/PlatformGraphicsInfo.java
+@@ -0,0 +1,54 @@
++/*
++ * Copyright (c) 2021, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++package sun.awt;
++
++import java.awt.GraphicsEnvironment;
++import java.awt.Toolkit;
++
++/** iOS has no window system for AWT: it is headless unless an app brings its own toolkit. */
++public final class PlatformGraphicsInfo {
++
++    public static GraphicsEnvironment createGE() {
++        return new IOSGraphicsEnvironment();
++    }
++
++    public static Toolkit createToolkit() {
++        return new IOSToolkit();
++    }
++
++    /** The macOS classes built along ask it */
++    public static boolean isInAquaSession() {
++        return false;
++    }
++
++    public static boolean getDefaultHeadlessProperty() {
++        return true;
++    }
++
++    public static String getDefaultHeadlessMessage() {
++        return "\nAWT windows are not supported on iOS.";
++    }
++}
+--- /dev/null
++++ b/src/java.desktop/ios/classes/sun/font/IOSFontManager.java
+@@ -0,0 +1,171 @@
++/*
++ * Copyright (c) 2021, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++package sun.font;
++
++import java.io.File;
++import java.nio.charset.Charset;
++import java.util.HashMap;
++
++import sun.awt.FontConfiguration;
++
++import static java.nio.charset.StandardCharsets.ISO_8859_1;
++
++/** FreeType fonts from the runtime's lib/fonts, else the system's: every logical font is one of them. */
++public final class IOSFontManager extends SunFontManager {
++
++    private static final String[] SYSTEM_FONTS = {
++        "Core/HelveticaNeue.ttc", "Core/Helvetica.ttc", "Core/CourierNew.ttf"
++    };
++
++    private static String systemFontDir() {
++        String root = System.getenv("SIMULATOR_ROOT");
++        return (root == null ? "" : root) + "/System/Library/Fonts";
++    }
++
++    /** The file of the font all logical fonts use, or null */
++    private static String findDefaultFontFile() {
++        File dir = new File(System.getProperty("java.home"), "lib/fonts");
++        String[] files = dir.list((d, name) -> {
++            String n = name.toLowerCase(java.util.Locale.ROOT);
++            return n.endsWith(".ttf") || n.endsWith(".ttc") || n.endsWith(".otf");
++        });
++        if (files != null && files.length > 0) {
++            java.util.Arrays.sort(files);
++            return new File(dir, files[0]).getPath();
++        }
++        for (String name : SYSTEM_FONTS) {
++            File file = new File(systemFontDir(), name);
++            if (file.canRead()) return file.getPath();
++        }
++        return null;
++    }
++
++    private static final class Holder {
++        static final String FILE = findDefaultFontFile();
++    }
++
++    @Override
++    protected FontConfiguration createFontConfiguration() {
++        if (Holder.FILE != null) {
++            registerFontFile(Holder.FILE, null, Font2D.FONT_CONFIG_RANK, true);
++        }
++        return new Configuration(this);
++    }
++
++    @Override
++    public FontConfiguration createFontConfiguration(boolean preferLocaleFonts, boolean preferPropFonts) {
++        return new Configuration(this);
++    }
++
++    @Override
++    protected String[] getDefaultPlatformFont() {
++        String file = Holder.FILE;
++        return new String[] {file == null ? null : "Dialog", file};
++    }
++
++    @Override
++    protected String getFontPath(boolean noType1Fonts) {
++        String dir = systemFontDir();
++        return dir + "/Core" + File.pathSeparator + dir + "/CoreAddition" + File.pathSeparator + dir + "/AppFonts";
++    }
++
++    private static final class Configuration extends FontConfiguration {
++
++        Configuration(SunFontManager fm) {
++            super(fm);
++        }
++
++        /** There is no fontconfig file to read */
++        @Override
++        public synchronized boolean init() {
++            return true;
++        }
++
++        @Override
++        public String getExtraFontPath() {
++            return null;
++        }
++
++        @Override
++        public int getNumberCoreFonts() {
++            return 0;
++        }
++
++        @Override
++        public String[] getPlatformFontNames() {
++            return new String[0];
++        }
++
++        @Override
++        public CompositeFontDescriptor[] get2DCompositeFontInfo() {
++            String file = Holder.FILE;
++            if (file == null) return new CompositeFontDescriptor[0];
++            String[] names = {"dialog", "dialoginput", "serif", "sansserif", "monospaced"};
++            String[] styles = {"plain", "bold", "italic", "bolditalic"};
++            CompositeFontDescriptor[] fonts = new CompositeFontDescriptor[names.length * styles.length];
++            for (int i = 0; i < fonts.length; i++) {
++                fonts[i] = new CompositeFontDescriptor(names[i / styles.length] + "." + styles[i % styles.length], 1,
++                    null, new String[] {file}, new int[0], new int[1]);
++            }
++            return fonts;
++        }
++
++        @Override
++        protected String mapFileName(String fileName) {
++            return fileName;
++        }
++
++        @Override
++        protected Charset getDefaultFontCharset(String fontName) {
++            return ISO_8859_1;
++        }
++
++        @Override
++        protected String getEncoding(String awtFontName, String charSubsetName) {
++            return "default";
++        }
++
++        @Override
++        protected String getFaceNameFromComponentFontName(String compFontName) {
++            return compFontName;
++        }
++
++        @Override
++        protected String getFileNameFromComponentFontName(String compFontName) {
++            return compFontName;
++        }
++
++        @Override
++        public String getFallbackFamilyName(String fontName, String defaultFallback) {
++            return defaultFallback;
++        }
++
++        @Override
++        protected void initReorderMap() {
++            reorderMap = new HashMap<>();
++        }
++    }
++}
+--- /dev/null
++++ b/src/java.desktop/ios/classes/sun/font/PlatformFontInfo.java
+@@ -0,0 +1,37 @@
++/*
++ * Copyright (c) 2021, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++package sun.font;
++
++final class PlatformFontInfo {
++
++    /**
++     * The method is only to be called via the
++     * {@code FontManagerFactory.getInstance()} factory method.
++     */
++    static FontManager createFontManager() {
++        return new IOSFontManager();
++    }
++}
+--- /dev/null
++++ b/src/java.desktop/ios/native/libawt/awt/ios_initIDs.c
+@@ -0,0 +1,73 @@
++/*
++ * Copyright (c) 1997, 2023, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++
++#include "jni.h"
++
++/*
++ * iOS has no native AWT windows, so nothing reads the fields these cache. An
++ * app with its own toolkit still loads the classes, which call them.
++ */
++#define INIT_IDS(name) \
++    JNIEXPORT void JNICALL name(JNIEnv *env, jclass cls) \
++    { \
++    }
++
++INIT_IDS(Java_java_awt_AWTEvent_initIDs)
++INIT_IDS(Java_java_awt_Checkbox_initIDs)
++INIT_IDS(Java_java_awt_Component_initIDs)
++INIT_IDS(Java_java_awt_Container_initIDs)
++INIT_IDS(Java_java_awt_Cursor_initIDs)
++INIT_IDS(Java_java_awt_Dialog_initIDs)
++INIT_IDS(Java_java_awt_Event_initIDs)
++INIT_IDS(Java_java_awt_Font_initIDs)
++INIT_IDS(Java_java_awt_Frame_initIDs)
++INIT_IDS(Java_java_awt_Insets_initIDs)
++INIT_IDS(Java_java_awt_MenuItem_initIDs)
++INIT_IDS(Java_java_awt_Menu_initIDs)
++INIT_IDS(Java_java_awt_ScrollPane_initIDs)
++INIT_IDS(Java_java_awt_Scrollbar_initIDs)
++INIT_IDS(Java_java_awt_TextArea_initIDs)
++INIT_IDS(Java_java_awt_TrayIcon_initIDs)
++INIT_IDS(Java_java_awt_Window_initIDs)
++INIT_IDS(Java_java_awt_event_InputEvent_initIDs)
++INIT_IDS(Java_java_awt_event_KeyEvent_initIDs)
++INIT_IDS(Java_sun_awt_FontDescriptor_initIDs)
++INIT_IDS(Java_sun_awt_PlatformFont_initIDs)
++
++JNIEXPORT void JNICALL
++Java_java_awt_AWTEvent_nativeSetSource(JNIEnv *env, jobject self, jobject newSource)
++{
++}
++
++JNIEXPORT void JNICALL
++Java_java_awt_Cursor_finalizeImpl(JNIEnv *env, jclass cls, jlong pData)
++{
++}
++
++/* Called by every Window.show() */
++JNIEXPORT void JNICALL
++Java_sun_awt_SunToolkit_closeSplashScreen(JNIEnv *env, jclass cls)
++{
++}

@@ -1,0 +1,74 @@
+--- a/src/libbluray/bdj/bdj.c
++++ b/src/libbluray/bdj/bdj.c
+@@ -49,6 +49,8 @@
+ #ifdef _WIN32
+ #include <windows.h>
+ #include <winreg.h>
++#else
++#include <dlfcn.h>
+ #endif
+ 
+ #ifdef HAVE_BDJ_J2ME
+@@ -303,6 +305,24 @@
+ 
+ #endif
+ 
++/* JVM linked into the application, e.g. on iOS where libjvm can't be loaded at run time */
++static void *_open_static_jvm(void)
++{
++#ifdef _WIN32
++    return NULL;
++#elif defined(__ANDROID__)
++    /* The process itself has Android's own VM; ours is a library of the application */
++    return dlopen("libjvm.so", RTLD_LAZY);
++#else
++    void *h = dlopen(NULL, RTLD_LAZY);
++    if (h && !dlsym(h, "JNI_CreateJavaVM")) {
++        dlclose(h);
++        h = NULL;
++    }
++    return h;
++#endif
++}
++
+ static void *_jvm_dlopen(const char *java_home, const char *jvm_dir, const char *jvm_lib)
+ {
+         char *path = str_printf("%s" DIR_SEP "%s" DIR_SEP "%s", java_home, jvm_dir, jvm_lib);
+@@ -355,6 +375,12 @@
+     static const char jli_lib[] = "libjli";
+     void *handle;
+ 
++    handle = _open_static_jvm();
++    if (handle) {
++        dl_dlclose(handle);
++        return NULL;
++    }
++
+     /* JAVA_HOME set, use it */
+     java_home = getenv("JAVA_HOME");
+     if (java_home) {
+@@ -444,6 +470,13 @@
+     unsigned    path_ind;
+     void       *handle = NULL;
+ 
++    handle = _open_static_jvm();
++    if (handle) {
++        BD_DEBUG(DBG_BDJ, "Using the JVM linked into the application\n");
++        *p_java_home = app_java_home;
++        return handle;
++    }
++
+     /* Application provided JAVA_HOME overrides everything else */
+     if (app_java_home) {
+         BD_DEBUG(DBG_BDJ, "Using application-provided JAVA_HOME '%s'\n", app_java_home);
+--- a/meson.build
++++ b/meson.build
+@@ -76,6 +76,8 @@
+     java_os = 'win32'
+ elif host_machine.system() == 'sunos'
+     java_os = 'solaris'
++elif host_machine.system() == 'android'
++    java_os = 'linux'
+ else
+     java_os = host_machine.system()
+ endif

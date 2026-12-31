@@ -593,6 +593,7 @@ protected:
   bool IsValidStream(const CCurrentStream& stream);
   bool IsBetterStream(const CCurrentStream& current, CDemuxStream* stream);
   void CheckBetterStream(CCurrentStream& current, CDemuxStream* stream);
+  void OpenDiscSubtitleStream();
   void CheckStreamChanges(CCurrentStream& current, CDemuxStream* stream);
 
   bool OpenInputStream();

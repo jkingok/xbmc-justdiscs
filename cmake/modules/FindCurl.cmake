@@ -11,8 +11,16 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
   include(cmake/scripts/common/ModuleHelpers.cmake)
 
   macro(buildmacroCurl)
-    find_package(Brotli REQUIRED ${SEARCH_QUIET})
-    find_package(NGHttp2 REQUIRED ${SEARCH_QUIET})
+    # JustDiscs only fetches disc images: no HTTP/2 or Brotli
+    if(JUSTDISCS_MINIMAL_CURL)
+      set(_curl_http_deps)
+      set(_curl_http_args -DCURL_BROTLI=OFF -DUSE_NGHTTP2=OFF)
+    else()
+      find_package(Brotli REQUIRED ${SEARCH_QUIET})
+      find_package(NGHttp2 REQUIRED ${SEARCH_QUIET})
+      set(_curl_http_deps LIBRARY::Brotli LIBRARY::NGHttp2)
+      set(_curl_http_args -DCURL_BROTLI=ON -DUSE_NGHTTP2=ON)
+    endif()
     find_package(OpenSSL REQUIRED ${SEARCH_QUIET})
     find_package(ZSTD REQUIRED ${SEARCH_QUIET})
 
@@ -44,9 +52,8 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
                    -DCURL_DISABLE_LDAPS=ON
                    -DCURL_USE_OPENSSL=ON
                    -DOPENSSL_ROOT_DIR=${DEPENDS_PATH}
-                   -DCURL_BROTLI=ON
+                   ${_curl_http_args}
                    -DCURL_ZSTD=ON
-                   -DUSE_NGHTTP2=ON
                    -DUSE_LIBIDN2=OFF
                    -DCURL_USE_LIBSSH2=OFF
                    -DCURL_USE_LIBPSL=OFF
@@ -98,16 +105,14 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
     unset(ZSTD_LIBRARY)
 
     # Link libraries for target interface
-    list(APPEND ${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_LINK_LIBRARIES LIBRARY::Brotli
-                                                                    LIBRARY::NGHttp2
+    list(APPEND ${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_LINK_LIBRARIES ${_curl_http_deps}
                                                                     OpenSSL::Crypto
                                                                     OpenSSL::SSL
                                                                     LIBRARY::ZLIB
                                                                     LIBRARY::ZSTD)
 
     # Add dependencies to build target
-    add_dependencies(${${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_BUILD_NAME} LIBRARY::Brotli
-                                                                        LIBRARY::NGHttp2
+    add_dependencies(${${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_BUILD_NAME} ${_curl_http_deps}
                                                                         OpenSSL::SSL
                                                                         OpenSSL::Crypto
                                                                         LIBRARY::ZLIB
@@ -119,11 +124,12 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
   # dependencies requires being rebuilt
   if(ENABLE_INTERNAL_CURL)
     # Dependency list of this find module for an INTERNAL build
-    set(${CMAKE_FIND_PACKAGE_NAME}_DEPLIST Brotli
-                                           NGHttp2
-                                           OpenSSL
+    set(${CMAKE_FIND_PACKAGE_NAME}_DEPLIST OpenSSL
                                            ZLIB
                                            ZSTD)
+    if(NOT JUSTDISCS_MINIMAL_CURL)
+      list(PREPEND ${CMAKE_FIND_PACKAGE_NAME}_DEPLIST Brotli NGHttp2)
+    endif()
 
     check_dependency_build(${CMAKE_FIND_PACKAGE_NAME} "${${CMAKE_FIND_PACKAGE_NAME}_DEPLIST}")
   endif()
@@ -192,7 +198,9 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
   # A corner case, but if a linux/freebsd user WANTS to build internal curl, build anyway
   if(("${${${CMAKE_FIND_PACKAGE_NAME}_SEARCH_NAME}_VERSION}" VERSION_LESS ${${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_VER} AND ENABLE_INTERNAL_CURL) OR
      (((CORE_SYSTEM_NAME STREQUAL linux AND NOT "webos" IN_LIST CORE_PLATFORM_NAME_LC) OR CORE_SYSTEM_NAME STREQUAL freebsd) AND ENABLE_INTERNAL_CURL) OR
-     (DEFINED ${CMAKE_FIND_PACKAGE_NAME}_FORCE_BUILD))
+     (DEFINED ${CMAKE_FIND_PACKAGE_NAME}_FORCE_BUILD) OR
+     # JustDiscs: the depends prefix already holds a full curl of the same version
+     (JUSTDISCS_MINIMAL_CURL AND ENABLE_INTERNAL_CURL))
     message(STATUS "Building ${${CMAKE_FIND_PACKAGE_NAME}_MODULE_LC}: \(version \"${${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_VER}\"\)")
     cmake_language(EVAL CODE "
       buildmacro${CMAKE_FIND_PACKAGE_NAME}()

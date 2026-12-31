@@ -90,12 +90,15 @@ foreach(file IN LISTS package_files)
 endforeach()
 
 # Copy files to the location expected by the Android packaging scripts.
+if(ENABLE_PYTHON)
+  set(_copy_python COMMAND ${CMAKE_COMMAND} -E copy_directory ${DEPENDS_PATH}/lib/python${PYTHON_VERSION} ${libdir}/python${PYTHON_VERSION})
+endif()
 add_custom_target(bundle
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/tools/android/packaging/media
                                                ${CMAKE_BINARY_DIR}/tools/android/packaging/media
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/tools/android/packaging/xbmc/res
                                                ${CMAKE_BINARY_DIR}/tools/android/packaging/xbmc/res
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${DEPENDS_PATH}/lib/python${PYTHON_VERSION} ${libdir}/python${PYTHON_VERSION}
+    ${_copy_python}
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${DEPENDS_PATH}/share/${APP_NAME_LC} ${datadir}/${APP_NAME_LC}
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${APP_NAME_LC}>
                                      ${libdir}/${APP_NAME_LC}/$<TARGET_FILE_NAME:${APP_NAME_LC}>)
@@ -146,6 +149,35 @@ endforeach()
 foreach(library IN LISTS LIBRARY_FILES)
   add_bundle_file(${library} ${libdir}/${APP_NAME_LC} ${CMAKE_BINARY_DIR})
 endforeach()
+
+# Java VM for BD-J menus, from tools/depends/target/openjdk: its libraries go with the app's own,
+# and java.home and libbluray's two jars to the assets
+set(_java ${DEPENDS_PATH}/share/openjdk)
+if(EXISTS ${_java} AND TARGET ${APP_NAME_LC}::Bluray)
+  if(NOT TARGET Extras::BlurayBDJ)
+    message(FATAL_ERROR "libbluray was built without its jars. Remove it from ${DEPENDS_PATH}, "
+                        "and CMake builds it again.")
+  endif()
+  get_target_property(_bdj_jars Extras::BlurayBDJ INTERFACE_LINK_LIBRARIES)
+  add_custom_target(bundle_java
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${_java}/home ${datarootdir}/${APP_NAME_LC}/java
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${_java}/lib ${libdir}/${APP_NAME_LC}/system/java
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_bdj_jars} ${datarootdir}/${APP_NAME_LC}/java)
+  # The fonts libbluray draws a menu's text with when the disc brings none
+  foreach(_font Sans:media/Fonts/arial Bright:media/Fonts/arial
+                Typewriter:addons/skin.estuary/fonts/NotoMono-Regular)
+    string(REPLACE ":" ";" _font ${_font})
+    list(GET _font 0 _lucida)
+    list(GET _font 1 _file)
+    add_custom_command(TARGET bundle_java POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/${_file}.ttf
+                ${datarootdir}/${APP_NAME_LC}/java/lib/fonts/Lucida${_lucida}Regular.ttf)
+  endforeach()
+  add_dependencies(bundle_java Extras::BlurayBDJ)
+  add_dependencies(bundle bundle_java)
+  unset(_bdj_jars)
+endif()
+unset(_java)
 
 if(TARGET ${APP_NAME_LC}::Shairplay)
   add_bundle_file(${APP_NAME_LC}::Shairplay ${libdir} "")

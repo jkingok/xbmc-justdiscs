@@ -15,6 +15,8 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/BlurayCallback.h"
+#include "filesystem/CurlFile.h"
+#include "filesystem/File.h"
 #include "filesystem/SpecialProtocol.h"
 #include "language/LangInfo.h"
 #include "language/Language.h"
@@ -25,6 +27,7 @@
 #include "settings/SettingsComponent.h"
 #include "utils/Geometry.h"
 #include "utils/ItemProperties.h"
+#include "utils/JSONVariantParser.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/Variant.h"
@@ -57,6 +60,41 @@ namespace
 /*! libbluray skips an aligned unit (6144 bytes) it cannot read and reports each one. This many in
     a row, about 6 MB, is a disc that has gone rather than a damaged patch to play past */
 constexpr unsigned int MAX_CONSECUTIVE_READ_ERRORS{1000};
+
+/*! The regions a disc image is made for, or 0 if unknown. The disc doesn't say, it only refuses the
+    others, so this comes from release.region ("B", "A/B") in the .disc.json next to the image */
+unsigned int ReadDiscRegions(const std::string& image)
+{
+  const std::string path = URIUtils::ReplaceExtension(image, ".disc.json");
+  std::string json;
+  if (URIUtils::IsHTTP(path) || URIUtils::IsDAV(path))
+  {
+    // discd doesn't list this file, so CFile takes it as missing once the folder was browsed
+    XFILE::CCurlFile().Get(path, json);
+  }
+  else
+  {
+    std::vector<uint8_t> data;
+    XFILE::CFile().LoadFile(path, data);
+    json.assign(data.begin(), data.end());
+  }
+
+  CVariant disc;
+  if (json.empty() || !CJSONVariantParser::Parse(json, disc))
+    return 0;
+
+  unsigned int regions = 0;
+  for (const char region : disc["release"]["region"].asString())
+  {
+    if (region == 'A')
+      regions |= BLURAY_REGION_A;
+    else if (region == 'B')
+      regions |= BLURAY_REGION_B;
+    else if (region == 'C')
+      regions |= BLURAY_REGION_C;
+  }
+  return regions;
+}
 } // namespace
 
 static int read_blocks(void* handle, void* buf, int lba, int num_blocks)
@@ -230,7 +268,10 @@ bool CDVDInputStreamBluray::Open()
     return false;
   }
 
-  SetupPlayerSettings();
+  CURL image(root.empty() ? strPath : root);
+  if (image.IsProtocol("udf"))
+    image = CURL(image.GetHostName());
+  SetupPlayerSettings(image.Get());
 
   CLog::Log(LOGDEBUG, "CDVDInputStreamBluray::Open - opening {}", CURL::GetRedacted(root));
 
@@ -1706,7 +1747,7 @@ MenuType CDVDInputStreamBluray::GetSupportedMenuType()
   return MenuType::NONE;
 }
 
-void CDVDInputStreamBluray::SetupPlayerSettings()
+void CDVDInputStreamBluray::SetupPlayerSettings(const std::string& image)
 {
   int region = CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(CSettings::SETTING_BLURAY_PLAYERREGION);
   if ( region != BLURAY_REGION_A
@@ -1715,6 +1756,17 @@ void CDVDInputStreamBluray::SetupPlayerSettings()
   {
     CLog::Log(LOGWARNING, "CDVDInputStreamBluray::Open - Blu-ray region must be set in setting, assuming region A");
     region = BLURAY_REGION_A;
+  }
+  if (CFileItem(image, false).IsDiscImage())
+  {
+    const unsigned int regions = ReadDiscRegions(image);
+    if (regions && !(regions & region))
+    {
+      region = regions & BLURAY_REGION_A   ? BLURAY_REGION_A
+               : regions & BLURAY_REGION_B ? BLURAY_REGION_B
+                                           : BLURAY_REGION_C;
+      CLog::LogF(LOGINFO, "Playing this disc as region {}, from its .disc.json", region);
+    }
   }
   bd_set_player_setting(m_bd, BLURAY_PLAYER_SETTING_REGION_CODE, static_cast<uint32_t>(region));
   bd_set_player_setting(m_bd, BLURAY_PLAYER_SETTING_PARENTAL, 99);
@@ -1757,8 +1809,9 @@ void CDVDInputStreamBluray::SetupPlayerSettings()
 
 bool CDVDInputStreamBluray::OpenStream(CFileItem &item)
 {
-  m_pstream = std::make_unique<CDVDInputStreamFile>(
-      item, XFILE::READ_TRUNCATED | XFILE::READ_BITRATE | XFILE::READ_NO_CACHE);
+  // Not READ_TRUNCATED: libbluray skips a unit it gets only part of
+  m_pstream =
+      std::make_unique<CDVDInputStreamFile>(item, XFILE::READ_BITRATE | XFILE::READ_NO_CACHE);
 
   if (!m_pstream->Open())
   {

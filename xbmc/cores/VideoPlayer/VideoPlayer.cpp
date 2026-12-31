@@ -1471,6 +1471,24 @@ void CVideoPlayer::CheckBetterStream(CCurrentStream& current, CDemuxStream* stre
     OpenStream(current, stream->demuxerId, stream->uniqueId, stream->source);
 }
 
+void CVideoPlayer::OpenDiscSubtitleStream()
+{
+  if (!m_pDemuxer || !m_pInputStream->IsStreamType(DVDSTREAM_TYPE_BLURAY))
+    return;
+
+  // The stream the disc selected may not have a packet for minutes, so don't wait for one
+  // while the previous stream is still shown
+  for (CDemuxStream* stream : m_pDemuxer->GetStreams())
+  {
+    if (IsBetterStream(m_CurrentSubtitle, stream))
+    {
+      CloseStream(m_CurrentSubtitle, false);
+      OpenStream(m_CurrentSubtitle, stream->demuxerId, stream->uniqueId, stream->source);
+      return;
+    }
+  }
+}
+
 void CVideoPlayer::Prepare()
 {
   // A file opened in place reaches here without OnStartup, so the previous item's selection
@@ -1939,6 +1957,8 @@ void CVideoPlayer::Process()
       CDVDDemuxUtils::FreeDemuxPacket(pPacket);
       continue;
     }
+
+    OpenDiscSubtitleStream();
 
     // see if we can find something better to play
     CheckBetterStream(m_CurrentAudio,    pStream);

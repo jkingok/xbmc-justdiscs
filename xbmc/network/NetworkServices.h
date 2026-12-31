@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "network/DiscdSources.h"
 #include "settings/lib/ISettingCallback.h"
 
 class CSettings;
@@ -113,6 +114,7 @@ private:
   std::shared_ptr<CSettings> m_settings;
 
   // Network services
+  CDiscdSources m_discdSources;
 #ifdef HAS_WEB_SERVER
   CWebServer& m_webserver;
   // Handlers

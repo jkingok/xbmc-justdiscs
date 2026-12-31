@@ -1,4 +1,5 @@
-set(SOURCES DNSNameCache.cpp
+set(SOURCES DiscdSources.cpp
+            DNSNameCache.cpp
             EventClient.cpp
             EventPacket.cpp
             EventServer.cpp
@@ -16,7 +17,8 @@ set(SOURCES DNSNameCache.cpp
             ZeroconfBrowser.cpp
             Zeroconf.cpp)
 
-set(HEADERS DNSNameCache.h
+set(HEADERS DiscdSources.h
+            DNSNameCache.h
             EventClient.h
             EventPacket.h
             EventServer.h

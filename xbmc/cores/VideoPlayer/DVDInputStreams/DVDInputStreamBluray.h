@@ -276,7 +276,7 @@ protected:
 
   private:
     bool OpenStream(CFileItem &item);
-    void SetupPlayerSettings();
+    void SetupPlayerSettings(const std::string& image);
     void FreeTitleInfo();
     void FreeClipInfo();
     void HoldClipStart(const uint8_t* buf, int size);

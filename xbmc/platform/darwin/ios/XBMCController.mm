@@ -48,6 +48,7 @@
 #include "TextureCache.h"
 #undef id
 
+#include <algorithm>
 #include <math.h>
 #include <signal.h>
 
@@ -562,7 +563,7 @@ public:
   }
 }
 //--------------------------------------------------------------
-- (id)initWithFrame:(CGRect)frame withScreen:(UIScreen *)screen
+- (id)initWithWindowScene:(UIWindowScene*)windowScene
 {
   PRINT_SIGNATURE();
   m_screenIdx = 0;
@@ -575,9 +576,8 @@ public:
   m_isPlayingBeforeInactive = NO;
   m_bgTask = UIBackgroundTaskInvalid;
 
-  m_window = [[UIWindow alloc] initWithFrame:frame];
+  m_window = [[UIWindow alloc] initWithWindowScene:windowScene];
   [m_window setRootViewController:self];
-  m_window.screen = screen;
   /* Turn off autoresizing */
   m_window.autoresizingMask = 0;
   m_window.autoresizesSubviews = NO;
@@ -604,7 +604,11 @@ public:
   self.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   self.view.autoresizesSubviews = YES;
 
-  m_glView = [[IOSEAGLView alloc] initWithFrame:self.view.bounds withScreen:UIScreen.mainScreen];
+  // On iPad the scene can still be portrait here, before it rotates to landscape
+  const CGSize size = self.view.bounds.size;
+  const CGRect frame = CGRectMake(0, 0, std::max(size.width, size.height),
+                                  std::min(size.width, size.height));
+  m_glView = [[IOSEAGLView alloc] initWithFrame:frame withScreen:UIScreen.mainScreen];
   [[IOSScreenManager sharedInstance] setView:m_glView];
   [m_glView setMultipleTouchEnabled:YES];
 

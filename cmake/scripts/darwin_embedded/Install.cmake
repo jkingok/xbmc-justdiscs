@@ -12,8 +12,13 @@ if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
   execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/darwin/Support/GenerateMissingImages-tvos.py "${ASSET_CATALOG}" ${ASSET_CATALOG_APPICON} ${ASSET_CATALOG_LAUNCH_IMAGE})
 
   # entitlements
-  set(ENTITLEMENTS_OUT_PATH "${CMAKE_BINARY_DIR}/CMakeFiles/${APP_NAME_LC}.dir/Kodi.entitlements")
-  configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/Kodi.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
+  # The App Group entitlement is only needed to share data with the Top Shelf extension
+  set(ENTITLEMENTS_OUT_PATH "${CMAKE_BINARY_DIR}/CMakeFiles/${APP_NAME_LC}.dir/${APP_NAME}.entitlements")
+  if(ENABLE_TOPSHELF)
+    configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/Kodi.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
+  else()
+    configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/NoAppGroup.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
+  endif()
 
   set_target_properties(${APP_NAME_LC} PROPERTIES
     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME ${ASSET_CATALOG_LAUNCH_IMAGE}
@@ -51,7 +56,7 @@ if(PROVISIONING_PROFILE_APP)
 endif()
 
 # top shelf provisioning profile
-if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
+if(CORE_PLATFORM_NAME_LC STREQUAL tvos AND ENABLE_TOPSHELF)
   set(CODE_SIGN_STYLE_TOPSHELF Automatic)
   set(PROVISIONING_PROFILE_TOPSHELF "" CACHE STRING "Provisioning profile name for the Top Shelf")
   if(PROVISIONING_PROFILE_TOPSHELF)
@@ -90,6 +95,42 @@ if(ENABLE_XCODE_ADDONBUILD)
   add_dependencies(${APP_NAME_LC} binary-addons)
 endif()
 unset(_addons)
+
+# Java VM for BD-J menus, from tools/depends/target/openjdk. It can't be loaded at run time,
+# so it is linked in. java.home is lib in the app, and libbluray's two jars go next to it.
+set(_java ${DEPENDS_PATH}/share/openjdk)
+if(EXISTS ${_java}/libjava-all.a AND TARGET ${APP_NAME_LC}::Bluray)
+  if(NOT TARGET Extras::BlurayBDJ)
+    message(FATAL_ERROR "libbluray was built without its jars. Remove it from ${DEPENDS_PATH}, "
+                        "and CMake builds it again.")
+  endif()
+  target_link_options(${APP_NAME_LC} PRIVATE "LINKER:-force_load,${_java}/libjava-all.a"
+                                             "LINKER:-export_dynamic")
+  set_property(TARGET ${APP_NAME_LC} APPEND PROPERTY LINK_DEPENDS ${_java}/libjava-all.a)
+  get_target_property(_bdj_jars Extras::BlurayBDJ INTERFACE_LINK_LIBRARIES)
+  add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${_java}/lib $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_bdj_jars} $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>)
+  unset(_bdj_jars)
+  # The fonts libbluray draws a menu's text with when the disc brings none
+  set(_bdj_fonts)
+  foreach(_font Sans:media/Fonts/arial Bright:media/Fonts/arial
+                Typewriter:addons/skin.estuary/fonts/NotoMono-Regular)
+    string(REPLACE ":" ";" _font ${_font})
+    list(GET _font 0 _lucida)
+    list(GET _font 1 _file)
+    foreach(_style Regular DemiBold Bold Italic Oblique DemiItalic DemiOblique BoldOblique)
+      list(APPEND _bdj_fonts COMMAND ${CMAKE_COMMAND} -E create_symlink
+           ../../../AppData/AppHome/${_file}.ttf
+           $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib/lib/fonts/Lucida${_lucida}${_style}.ttf)
+    endforeach()
+  endforeach()
+  add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_DIR:${APP_NAME_LC}>/lib/lib/fonts
+      ${_bdj_fonts})
+  unset(_bdj_fonts)
+endif()
+unset(_java)
 
 add_custom_command(TARGET ${APP_NAME_LC} POST_BUILD
     COMMAND "ACTION=build"

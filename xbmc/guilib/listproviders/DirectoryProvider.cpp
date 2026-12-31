@@ -68,7 +68,7 @@ public:
   {
     CServiceBroker::GetAnnouncementManager()->AddAnnouncer(
         this, ANNOUNCEMENT::VideoLibrary | ANNOUNCEMENT::AudioLibrary | ANNOUNCEMENT::Player |
-                  ANNOUNCEMENT::GUI);
+                  ANNOUNCEMENT::GUI | ANNOUNCEMENT::Sources);
   }
   ~CSubscriber() override { CServiceBroker::GetAnnouncementManager()->RemoveAnnouncer(this); }
 
@@ -101,6 +101,13 @@ private:
   void OnAudioLibraryEvent(const ANNOUNCEMENT::AudioLibraryEvent& event) override
   {
     OnLibraryEvent(event, Topic::AUDIO_LIBRARY);
+  }
+
+  void OnSourcesEvent(const ANNOUNCEMENT::SourcesEvent& event) override
+  {
+    const auto* updated{std::get_if<ANNOUNCEMENT::EVENT::SOURCES::Updated>(&event)};
+    if (updated && updated->path == "sources://")
+      OnEventPublished();
   }
 
   void OnLibraryEvent(const ANNOUNCEMENT::LibraryEvent& event, Topic topic)

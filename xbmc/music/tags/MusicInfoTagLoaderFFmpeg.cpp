@@ -149,6 +149,8 @@ bool CMusicInfoTagLoaderFFmpeg::Load(const std::string& strFileName, CMusicInfoT
                             else if (StringUtils::CompareNoCase(avtag->key, "TSOC") == 0) {}  // composer sort
                             else if (StringUtils::CompareNoCase(avtag->key, "TSST") == 0)
                               tag.SetDiscSubtitle(avtag->value);
+                            else if (StringUtils::StartsWithNoCase(avtag->key, "lyrics"))
+                              tag.SetLyrics(avtag->value);
                           };
 
   AVDictionaryEntry* avtag=nullptr;

@@ -21,6 +21,7 @@
 #include "utils/StringUtils.h"
 #include "utils/log.h"
 
+#ifdef HAS_TAGLIB
 #include <taglib/attachedpictureframe.h>
 #include <taglib/commentsframe.h>
 #include <taglib/id3v1genres.h>
@@ -30,6 +31,7 @@
 #include <taglib/textidentificationframe.h>
 
 using namespace TagLib;
+#endif
 
 using namespace std::chrono_literals;
 
@@ -174,6 +176,7 @@ void CVideoPlayerAudioID3::Process()
 
 void CVideoPlayerAudioID3::ProcessID3(const unsigned char* data, unsigned int length)
 {
+#ifdef HAS_TAGLIB
   if (data && length > 0)
   {
     ByteVectorStream tagStream(ByteVector(reinterpret_cast<const char*>(data), length));
@@ -194,8 +197,10 @@ void CVideoPlayerAudioID3::ProcessID3(const unsigned char* data, unsigned int le
       }
     }
   }
+#endif
 }
 
+#ifdef HAS_TAGLIB
 void CVideoPlayerAudioID3::ProcessID3v1(const ID3v1::Tag* tag) const
 {
   if (tag != nullptr && !tag->isEmpty())
@@ -427,3 +432,5 @@ std::vector<std::string> CVideoPlayerAudioID3::StringListToVectorString(
     values.emplace_back(value.to8Bit(true));
   return values;
 }
+
+#endif // HAS_TAGLIB

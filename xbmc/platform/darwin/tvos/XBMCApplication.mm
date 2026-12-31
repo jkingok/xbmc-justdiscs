@@ -10,7 +10,9 @@
 
 #import "platform/darwin/NSLogDebugHelpers.h"
 #import "platform/darwin/tvos/PreflightHandler.h"
+#if defined(HAS_TVOS_TOPSHELF)
 #import "platform/darwin/tvos/TVOSTopShelf.h"
+#endif
 #import "platform/darwin/tvos/XBMCController.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -19,29 +21,16 @@
 
 - (XBMCController*)xbmcController
 {
-  return static_cast<XBMCController*>(self.window.rootViewController);
+  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes)
+  {
+    if ([scene.delegate isKindOfClass:[XBMCSceneDelegate class]])
+      return static_cast<XBMCController*>(
+          static_cast<XBMCSceneDelegate*>(scene.delegate).window.rootViewController);
+  }
+  return nil;
 }
 
 #pragma mark - Shutdown Procedures
-
-- (void)applicationWillResignActive:(UIApplication*)application
-{
-  // Occurs when Kodi is interrupted by something
-  // (e.g. Siri triggered by user, Control center opened by user, Mutlitask opened by user ...)
-}
-
-- (void)applicationDidEnterBackground:(UIApplication*)application
-{
-  // Occurs when Kodi has been backgrounded
-  // (e.g. when user uses remote to go to tvOS homescreen)
-  // applicationWillResignActive() will always be called before this method
-  if (application.applicationState == UIApplicationStateBackground)
-  {
-    // the app is turn into background, not in by screen lock which has app state inactive.
-    [self.xbmcController pauseAnimation];
-    [self.xbmcController enterBackground];
-  }
-}
 
 - (void)applicationWillTerminate:(UIApplication*)application
 {
@@ -49,21 +38,6 @@
 }
 
 #pragma mark - Startup Procedures
-
-- (void)applicationDidBecomeActive:(UIApplication*)application
-{
-  // This function occurs:
-  //  * on the first start of Kodi
-  //  * when Kodi has been activated after being suspended by applicationWillResignActive()
-  //  * when Kodi has been foregrounded after applicationDidEnterBackground()
-}
-
-- (void)applicationWillEnterForeground:(UIApplication*)application
-{
-  // Occurs only after an applicationDidEnterBackground()
-  [self.xbmcController resumeAnimation];
-  [self.xbmcController enterForeground];
-}
 
 - (BOOL)application:(UIApplication*)application
     didFinishLaunchingWithOptions:(NSDictionary*)launchOptions
@@ -76,12 +50,6 @@
   // as they will directly cause guisetting to get accessed/created
   // via debug log settings.
   CPreflightHandler::MigrateUserdataXMLToNSUserDefaults();
-
-  // UI setup
-  self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-  self.window.rootViewController = [XBMCController new];
-  [self.window makeKeyAndVisible];
-  [self.xbmcController startAnimation];
 
   // audio session setup
   auto audioSession = AVAudioSession.sharedInstance;
@@ -99,16 +67,70 @@
 
   return YES;
 }
+@end
 
-- (BOOL)application:(UIApplication*)app
-            openURL:(NSURL*)url
-            options:(NSDictionary<NSString*, id>*)options
+@implementation XBMCSceneDelegate
 {
-  NSArray* urlComponents = [url.absoluteString componentsSeparatedByString:@"/"];
-  NSString* action = urlComponents[2];
-  if ([action isEqualToString:@"display"] || [action isEqualToString:@"play"])
-    CTVOSTopShelf::GetInstance().HandleTopShelfUrl(url.absoluteString.UTF8String, true);
-  return YES;
+  BOOL m_enteredBackground;
+}
+
+- (XBMCController*)xbmcController
+{
+  return static_cast<XBMCController*>(self.window.rootViewController);
+}
+
+- (void)handleURLContexts:(NSSet<UIOpenURLContext*>*)URLContexts
+{
+#if defined(HAS_TVOS_TOPSHELF)
+  for (UIOpenURLContext* context in URLContexts)
+  {
+    NSURL* url = context.URL;
+    NSArray* urlComponents = [url.absoluteString componentsSeparatedByString:@"/"];
+    NSString* action = urlComponents[2];
+    if ([action isEqualToString:@"display"] || [action isEqualToString:@"play"])
+      CTVOSTopShelf::GetInstance().HandleTopShelfUrl(url.absoluteString.UTF8String, true);
+  }
+#endif
+}
+
+#pragma mark - Startup Procedures
+
+- (void)scene:(UIScene*)scene
+    willConnectToSession:(UISceneSession*)session
+                 options:(UISceneConnectionOptions*)connectionOptions
+{
+  // UI setup
+  self.window = [[UIWindow alloc] initWithWindowScene:static_cast<UIWindowScene*>(scene)];
+  self.window.rootViewController = [XBMCController new];
+  [self.window makeKeyAndVisible];
+  [self.xbmcController startAnimation];
+
+  [self handleURLContexts:connectionOptions.URLContexts];
+}
+
+- (void)sceneWillEnterForeground:(UIScene*)scene
+{
+  // Unlike applicationWillEnterForeground, this is also called on first launch
+  if (!m_enteredBackground)
+    return;
+  [self.xbmcController resumeAnimation];
+  [self.xbmcController enterForeground];
+}
+
+- (void)scene:(UIScene*)scene openURLContexts:(NSSet<UIOpenURLContext*>*)URLContexts
+{
+  [self handleURLContexts:URLContexts];
+}
+
+#pragma mark - Shutdown Procedures
+
+- (void)sceneDidEnterBackground:(UIScene*)scene
+{
+  // Occurs when Kodi has been backgrounded
+  // (e.g. when user uses remote to go to tvOS homescreen)
+  m_enteredBackground = YES;
+  [self.xbmcController pauseAnimation];
+  [self.xbmcController enterBackground];
 }
 @end
 

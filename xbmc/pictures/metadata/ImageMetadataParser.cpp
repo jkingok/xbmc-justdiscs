@@ -8,6 +8,14 @@
 
 #include "ImageMetadataParser.h"
 
+#ifndef HAS_EXIV2
+std::unique_ptr<ImageMetadata> CImageMetadataParser::ExtractMetadata(
+    const std::string& /* picFileName */)
+{
+  return nullptr;
+}
+#else
+
 #include "filesystem/File.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -523,3 +531,5 @@ void CImageMetadataParser::ExtractIPTC(Exiv2::IptcData& iptcData)
     }
   }
 }
+
+#endif // HAS_EXIV2

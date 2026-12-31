@@ -21,6 +21,13 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
 
     if(NOT (WIN32 OR WINDOWS_STORE))
       find_package(Fontconfig REQUIRED ${SEARCH_QUIET})
+
+      # FindFontconfig omits expat, which a static libfontconfig needs at link time
+      if(Fontconfig_LIBRARY MATCHES "\\.a$" AND TARGET Fontconfig::Fontconfig)
+        set(EXPAT_USE_STATIC_LIBS TRUE)
+        find_package(EXPAT REQUIRED ${SEARCH_QUIET})
+        target_link_libraries(Fontconfig::Fontconfig INTERFACE EXPAT::EXPAT)
+      endif()
     endif()
 
     set(${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_VERSION ${${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_VER})

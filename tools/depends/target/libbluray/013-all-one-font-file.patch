@@ -1,0 +1,16 @@
+--- a/src/libbluray/bdj/java/java/awt/BDFontMetrics.java
++++ b/src/libbluray/bdj/java/java/awt/BDFontMetrics.java
+@@ -97,8 +97,11 @@
+ 
+         for (int type = 0; type < sfd.length; type++) {
+             for (int style = 0; style < 4; style++) {
+-                addSystemFont((String)sfd[type][0], style, (String)sfd[type][1],
+-                              defaultFontPath + ((String[])sfd[type][2])[style]);
++                String path = defaultFontPath + ((String[])sfd[type][2])[style];
++                if (!new File(path).exists()) {
++                    path = defaultFontPath + ((String[])sfd[type][2])[0];
++                }
++                addSystemFont((String)sfd[type][0], style, (String)sfd[type][1], path);
+             }
+         }
+ 

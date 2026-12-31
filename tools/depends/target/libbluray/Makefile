@@ -4,6 +4,15 @@ DEPS = ../../Makefile.include LIBBLURAY-VERSION Makefile ../../download-files.in
                                   002-darwin-dlopen_searchpath.patch \
                                   003-all-libxml_searchname.patch \
                                   004-win-remove-lib-version.patch \
+                                  005-all-java24-menus.patch \
+                                  006-all-static-jvm.patch \
+                                  007-all-image-errors.patch \
+                                  008-all-java13-sockets.patch \
+                                  009-all-native-drawing.patch \
+                                  010-all-deny-exit.patch \
+                                  011-all-disc-files.patch \
+                                  012-all-picture-animations.patch \
+                                  013-all-one-font-file.patch \
                                   tvos.patch
 
 MESON_BUILD_TYPE=release
@@ -38,6 +47,14 @@ ifeq ($(OS), osx)
   export PATH:=$(PREFIX)/share/ant/bin:$(PATH)
 endif
 
+ifeq ($(OS), darwin_embedded)
+  # JustDiscs: BD-J menus, with target/openjdk
+  CONFIGURE += -Dbdj_jar=enabled -Djdk_home=$(NATIVEPREFIX)/share/temurin
+  export JAVA_HOME=$(NATIVEPREFIX)/share/temurin
+  export ANT_HOME=$(PREFIX)/share/ant
+  export PATH:=$(PREFIX)/share/ant/bin:$(JAVA_HOME)/bin:$(PATH)
+endif
+
 LIBDYLIB=$(PLATFORM)/build/src/$(BYPRODUCT)
 
 all: .installed-$(PLATFORM)
@@ -50,6 +67,15 @@ ifeq ($(OS),darwin_embedded)
 endif
 	cd $(PLATFORM); patch -p1 -i ../002-darwin-dlopen_searchpath.patch
 	cd $(PLATFORM); patch -p1 -i ../003-all-libxml_searchname.patch
+	cd $(PLATFORM); patch -p1 -i ../005-all-java24-menus.patch
+	cd $(PLATFORM); patch -p1 -i ../006-all-static-jvm.patch
+	cd $(PLATFORM); patch -p1 -i ../007-all-image-errors.patch
+	cd $(PLATFORM); patch -p1 -i ../008-all-java13-sockets.patch
+	cd $(PLATFORM); patch -p1 -i ../009-all-native-drawing.patch
+	cd $(PLATFORM); patch -p1 -i ../010-all-deny-exit.patch
+	cd $(PLATFORM); patch -p1 -i ../011-all-disc-files.patch
+	cd $(PLATFORM); patch -p1 -i ../012-all-picture-animations.patch
+	cd $(PLATFORM); patch -p1 -i ../013-all-one-font-file.patch
 ifeq ($(findstring appletv,$(TARGET_PLATFORM)),appletv)
 	cd $(PLATFORM); patch -p1 -i ../tvos.patch
 endif
