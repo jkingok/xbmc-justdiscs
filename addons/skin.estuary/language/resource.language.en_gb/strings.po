@@ -1139,85 +1139,90 @@ msgstr ""
 
 #: /xml/Includes_Help.xml
 msgctxt "#31722"
-msgid "Twice"
-msgstr ""
-
-#: /xml/Includes_Help.xml
-msgctxt "#31723"
 msgid "Up"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31724"
+msgctxt "#31723"
 msgid "Next audio track"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31725"
+msgctxt "#31724"
 msgid "Down"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31726"
+msgctxt "#31725"
 msgid "Next subtitles, then off"
 msgstr ""
 
 #: /xml/Includes_Help.xml
+msgctxt "#31726"
+msgid "Show the controls, with the disc menu"
+msgstr ""
+
+#: /xml/Includes_Help.xml
 msgctxt "#31727"
-msgid "Show the controls"
-msgstr ""
-
-#: /xml/Includes_Help.xml
-msgctxt "#31728"
-msgid "Disc menu"
-msgstr ""
-
-#: /xml/Includes_Help.xml
-msgctxt "#31729"
 msgid "Back to the list, it plays on"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31730"
-msgid "Disc menu, over the film if the disc has one for that"
+msgctxt "#31728"
+msgid "Twice"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31731"
+msgctxt "#31729"
 msgid "Choose"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31732"
+msgctxt "#31730"
+msgid "Show the controls"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31731"
 msgid "One menu up"
 msgstr ""
 
 #: /xml/Includes_Help.xml
+msgctxt "#31732"
+msgid "Previous song"
+msgstr ""
+
+#: /xml/Includes_Help.xml
 msgctxt "#31733"
-msgid "Next or previous song"
+msgid "Next song"
 msgstr ""
 
 #: /xml/Includes_Help.xml
 msgctxt "#31734"
-msgid "Lyrics off or on"
+msgid "Vocals on or off"
 msgstr ""
 
 #: /xml/Includes_Help.xml
 msgctxt "#31735"
-msgid "Move around"
+msgid "Lyrics off or on"
 msgstr ""
 
 #: /xml/Includes_Help.xml
 msgctxt "#31736"
-msgid "Go back"
+msgid "Show the controls, with the previous song"
 msgstr ""
 
 #: /xml/Includes_Help.xml
 msgctxt "#31737"
-msgid "To the home screen"
+msgid "Move around"
 msgstr ""
 
 #: /xml/Includes_Help.xml
 msgctxt "#31738"
-msgid "Show the controls, with the disc menu"
+msgid "Go back"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31739"
+msgid "To the home screen"
 msgstr ""

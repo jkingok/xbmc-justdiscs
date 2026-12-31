@@ -21,28 +21,7 @@
 #import "platform/darwin/tvos/input/LibInputSettings.h"
 #import "platform/darwin/tvos/input/LibInputTouch.h"
 
-namespace
-{
-constexpr NSTimeInterval DOUBLE_PRESS_S = 0.35;
-
-int GetDoublePressId(int buttonId)
-{
-  switch (buttonId)
-  {
-    case 1: // up
-      return 29;
-    case 2: // down
-      return 30;
-    default:
-      return 0;
-  }
-}
-} // namespace
-
 @implementation TVOSLibInputHandler
-{
-  int m_waitingButtonId;
-}
 
 @synthesize inputRemote;
 @synthesize inputSettings;
@@ -53,59 +32,6 @@ int GetDoublePressId(int buttonId)
 //! @Todo: factor out siriremote customcontroller to a setting?
 // allow to select multiple customcontrollers via setting list?
 - (void)sendButtonPressed:(int)buttonId
-{
-  if (m_waitingButtonId != 0)
-  {
-    const int waitingButtonId = m_waitingButtonId;
-    [NSObject cancelPreviousPerformRequestsWithTarget:self
-                                             selector:@selector(sendWaitingButton)
-                                               object:nil];
-    if (waitingButtonId == buttonId)
-    {
-      m_waitingButtonId = 0;
-      CLog::Log(LOGDEBUG, "Input: Siri remote double press (id: {})", GetDoublePressId(buttonId));
-      [self translateButton:GetDoublePressId(buttonId)];
-      return;
-    }
-    [self sendWaitingButton];
-  }
-
-  if ([self hasDoublePress:buttonId])
-  {
-    m_waitingButtonId = buttonId;
-    [self performSelector:@selector(sendWaitingButton) withObject:nil afterDelay:DOUBLE_PRESS_S];
-    return;
-  }
-
-  [self translateButton:buttonId];
-}
-
-// A button that is held down must not count as pressed twice
-- (void)sendButtonRepeated:(int)buttonId
-{
-  if (![self hasDoublePress:buttonId])
-    [self sendButtonPressed:buttonId];
-}
-
-- (void)sendWaitingButton
-{
-  const int buttonId = m_waitingButtonId;
-  m_waitingButtonId = 0;
-  [self translateButton:buttonId];
-}
-
-- (BOOL)hasDoublePress:(int)buttonId
-{
-  const int doublePressId = GetDoublePressId(buttonId);
-  int actionID;
-  std::string actionName;
-  return doublePressId != 0 &&
-         CServiceBroker::GetInputManager().TranslateCustomControllerString(
-             CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindowOrDialog(), "SiriRemote",
-             doublePressId, actionID, actionName);
-}
-
-- (void)translateButton:(int)buttonId
 {
   int actionID;
   std::string actionName;
@@ -131,6 +57,15 @@ int GetDoublePressId(int buttonId)
     CLog::Log(LOGDEBUG, "ERROR mapping customcontroller action. CustomController: {} {}",
               "SiriRemote", buttonId);
   }
+}
+
+- (BOOL)isButtonMapped:(int)buttonId
+{
+  int actionID;
+  std::string actionName;
+  return CServiceBroker::GetInputManager().TranslateCustomControllerString(
+      CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindowOrDialog(), "SiriRemote",
+      buttonId, actionID, actionName);
 }
 
 - (instancetype)init

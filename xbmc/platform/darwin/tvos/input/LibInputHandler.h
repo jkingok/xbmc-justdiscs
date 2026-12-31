@@ -19,7 +19,7 @@
 @property(nonatomic, strong) TVOSLibInputTouch* inputTouch;
 
 - (void)sendButtonPressed:(int)buttonId;
-- (void)sendButtonRepeated:(int)buttonId;
+- (BOOL)isButtonMapped:(int)buttonId;
 - (instancetype)init;
 
 @end

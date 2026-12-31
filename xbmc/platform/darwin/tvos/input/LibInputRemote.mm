@@ -14,6 +14,7 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "messaging/ApplicationMessenger.h"
+#include "utils/log.h"
 #import "windowing/tvos/WinSystemTVOS.h"
 
 #import "platform/darwin/tvos/XBMCController.h"
@@ -22,6 +23,22 @@
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIEvent.h>
+
+namespace
+{
+int GetHoldKeyId(int keyId)
+{
+  switch (keyId)
+  {
+    case 1: // up
+      return 29;
+    case 2: // down
+      return 30;
+    default:
+      return 0;
+  }
+}
+} // namespace
 
 @implementation TVOSLibInputRemote
 
@@ -79,7 +96,11 @@ NSTimeInterval REPEATED_KEYPRESS_PAUSE_S = 0.05;
   if (m_pressAutoRepeatTimer != nil)
     [self stopKeyPressTimer];
 
-  [g_xbmcController.inputHandler sendButtonPressed:keyId];
+  const int holdKeyId = GetHoldKeyId(keyId);
+  if (holdKeyId != 0 && [g_xbmcController.inputHandler isButtonMapped:holdKeyId])
+    m_waitingKeyId = keyId;
+  else
+    [g_xbmcController.inputHandler sendButtonPressed:keyId];
 
   NSNumber* number = @(keyId);
   auto fireDate = [NSDate dateWithTimeIntervalSinceNow:REPEATED_KEYPRESS_DELAY_S];
@@ -102,14 +123,31 @@ NSTimeInterval REPEATED_KEYPRESS_PAUSE_S = 0.05;
 {
   [m_pressAutoRepeatTimer invalidate];
   m_pressAutoRepeatTimer = nil;
+
+  if (m_waitingKeyId != 0)
+  {
+    const int keyId = m_waitingKeyId;
+    m_waitingKeyId = 0;
+    [g_xbmcController.inputHandler sendButtonPressed:keyId];
+  }
 }
 
 - (void)keyPressTimerCallback:(NSTimer*)theTimer
 {
+  if (m_waitingKeyId != 0)
+  {
+    const int holdKeyId = GetHoldKeyId(m_waitingKeyId);
+    m_waitingKeyId = 0;
+    [self stopKeyPressTimer];
+    CLog::Log(LOGDEBUG, "Input: Siri remote hold (id: {})", holdKeyId);
+    [g_xbmcController.inputHandler sendButtonPressed:holdKeyId];
+    return;
+  }
+
   // if queue is empty - skip this timer event before letting it process
   CWinSystemTVOS* winSystem(dynamic_cast<CWinSystemTVOS*>(CServiceBroker::GetWinSystem()));
   if (!winSystem->GetQueueSize())
-    [g_xbmcController.inputHandler sendButtonRepeated:[theTimer.userInfo intValue]];
+    [g_xbmcController.inputHandler sendButtonPressed:[theTimer.userInfo intValue]];
 }
 
 #pragma mark - remoteControlEventwith

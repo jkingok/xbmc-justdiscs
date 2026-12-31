@@ -447,9 +447,9 @@
   </FullscreenVideo>
   <FullscreenMusicVideo>
     <keyboard>
-      <up>SkipNext</up>
+      <up>AudioNextLanguage</up>
       <up mod="longpress">AudioNextLanguage</up>
-      <down>SkipPrevious</down>
+      <down>SkipNext</down>
       <down mod="longpress">NextSubtitle</down>
     </keyboard>
   </FullscreenMusicVideo>
@@ -544,10 +544,9 @@
       <n>ActivateWindow(MusicPlaylist)</n>
       <left>StepBack</left>
       <right>StepForward</right>
-      <left mod="longpress">Rewind</left>
-      <right mod="longpress">FastForward</right>
-      <up>SkipNext</up>
-      <down>SkipPrevious</down>
+      <up>SkipPrevious</up>
+      <down>SkipNext</down>
+      <down mod="longpress">SkipNext</down>
       <up mod="longpress">AudioNextLanguage</up>
       <o>PlayerProcessInfo</o>
       <l>LockPreset</l>
@@ -654,8 +653,11 @@
       <a>AudioDelay</a>
       <escape>Fullscreen</escape>
       <return>Select</return>
+      <return mod="longpress">OSD</return>
       <enter>Select</enter>      <!-- backspace>Fullscreen</backspace -->
+      <enter mod="longpress">OSD</enter>
       <ok>Select</ok>
+      <ok mod="longpress">OSD</ok>
       <pageup>SkipNext</pageup>
       <pagedown>SkipPrevious</pagedown>
       <channel_up>SkipNext</channel_up>
