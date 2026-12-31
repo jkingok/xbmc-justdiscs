@@ -41,11 +41,6 @@
 				<include>SettingsPanel</include>
 				<content>
 					<item>
-						<label>$LOCALIZE[10003]</label>
-						<onclick>ActivateWindow(filemanager)</onclick>
-						<icon>icons/settings/filemanager.png</icon>
-					</item>
-					<item>
 						<label>$LOCALIZE[31700]</label>
 						<onclick>ActivateWindow(1111)</onclick>
 						<icon>icons/settings/help.png</icon>

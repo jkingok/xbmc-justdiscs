@@ -1,34 +1,184 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Hides the settings JustDiscs has no use for, on every platform. They keep their defaults. -->
+<!-- JustDiscs shows only what playing from discd needs. Hidden settings keep their value. -->
 <settings>
   <section id="player">
     <category id="videoplayer">
-      <group id="4"> <!-- stereoscopic 3D -->
+      <group id="1">
+        <setting id="videoplayer.seeksteps">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.seekdelay">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <setting id="videoplayer.usedisplayasclock">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.stretchtofill">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.stretch43">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.maxsmoothff">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="3">
+        <setting id="videoplayer.rendermethod">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.hqscalers">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.hqscalerprecision">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.usesuperresolution">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.usedecoderfilter">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.highprecision">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoplayer.imageadjustmentgranularity">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="4">
         <visible>false</visible>
       </group>
-      <group id="5"> <!-- teletext -->
+      <group id="5">
         <visible>false</visible>
       </group>
     </category>
     <category id="musicplayer">
-      <group id="2">
-        <setting id="musicplayer.visualisation">
+      <group id="1">
+        <setting id="musicplayer.queuebydefault">
           <visible>false</visible>
         </setting>
+        <setting id="musicplayer.seeksteps">
+          <visible>false</visible>
+        </setting>
+        <setting id="musicplayer.seekdelay">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="discs">
+      <group id="1">
+        <setting id="dvds.autoaction">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="3">
+        <visible>false</visible>
       </group>
     </category>
     <category id="pictures">
       <visible>false</visible>
     </category>
-    <category id="subtitles">
+    <category id="language">
       <group id="1">
-        <setting id="subtitles.stereoscopicdepth">
+        <setting id="videoplayer.preferdefaultflag">
           <visible>false</visible>
         </setting>
       </group>
-      <group id="4"> <!-- download services -->
+      <group id="2">
+        <setting id="subtitles.hidesameaudiolanguage">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="4">
         <visible>false</visible>
       </group>
+    </category>
+    <category id="subtitles">
+      <group id="1">
+        <setting id="subtitles.align">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.aligntocontent">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.keepasspositions">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.fontname">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.style">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.colorpick">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.opacity">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.bordersize">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.bordercolorpick">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.blur">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.linespacing">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.backgroundtype">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.bgcolorpick">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.bgopacity">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.shadowcolor">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.shadowopacity">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.shadowsize">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.marginvertical">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.overridefonts">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.overridestyles">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.stereoscopicdepth">
+          <visible>false</visible>
+        </setting>
+        <setting id="subtitles.charset">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="3">
+        <setting id="subtitles.captionsalign">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="4">
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="advanced">
+      <visible>false</visible>
     </category>
   </section>
   <section id="media">
@@ -38,30 +188,70 @@
           <visible>false</visible>
         </setting>
       </group>
-      <group id="2"> <!-- video library -->
+      <group id="2">
         <visible>false</visible>
       </group>
-      <group id="3"> <!-- music library -->
+      <group id="3">
+        <visible>false</visible>
+      </group>
+      <group id="4">
         <visible>false</visible>
       </group>
     </category>
+    <category id="filelists">
+      <visible>false</visible>
+    </category>
     <category id="video">
-      <group id="3"> <!-- library -->
+      <group id="1">
+        <setting id="myvideos.selectaction">
+          <visible>false</visible>
+        </setting>
+        <setting id="myvideos.usetags">
+          <visible>false</visible>
+        </setting>
+        <setting id="myvideos.extractflags">
+          <visible>false</visible>
+        </setting>
+        <setting id="myvideos.extractchapterthumbs">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
         <visible>false</visible>
       </group>
-      <group id="4"> <!-- artwork -->
+      <group id="3">
+        <visible>false</visible>
+      </group>
+      <group id="4">
         <visible>false</visible>
       </group>
     </category>
     <category id="music">
-      <group id="1"> <!-- library -->
+      <group id="1">
         <visible>false</visible>
       </group>
-      <group id="2"> <!-- information providers -->
+      <group id="2">
         <visible>false</visible>
       </group>
-      <group id="3"> <!-- artwork -->
+      <group id="3">
         <visible>false</visible>
+      </group>
+      <group id="4">
+        <setting id="musicfiles.trackformat">
+          <visible>false</visible>
+        </setting>
+        <setting id="musicfiles.nowplayingtrackformat">
+          <visible>false</visible>
+        </setting>
+        <setting id="musicfiles.librarytrackformat">
+          <visible>false</visible>
+        </setting>
+        <setting id="musicfiles.findremotethumbs">
+          <visible>false</visible>
+        </setting>
+        <setting id="musicfiles.usetags">
+          <visible>false</visible>
+        </setting>
       </group>
     </category>
     <category id="pictures">
@@ -69,11 +259,22 @@
     </category>
   </section>
   <section id="services">
+    <category id="general">
+      <group id="2">
+        <visible>false</visible>
+      </group>
+    </category>
     <category id="control">
       <group id="1">
+        <setting id="services.webserverssl">
+          <visible>false</visible>
+        </setting>
         <setting id="services.webskin">
           <visible>false</visible>
         </setting>
+      </group>
+      <group id="2">
+        <visible>false</visible>
       </group>
     </category>
     <category id="upnp">
@@ -88,46 +289,206 @@
     <category id="nfs">
       <visible>false</visible>
     </category>
+    <category id="filecache">
+      <group id="1">
+        <setting id="filecache.buffermode">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <visible>false</visible>
+      </group>
+    </category>
     <category id="weather">
       <visible>false</visible>
     </category>
   </section>
   <section id="system">
     <category id="display">
-      <group id="4"> <!-- stereoscopic 3D -->
+      <group id="1">
+        <setting id="videoscreen.fakefullscreen">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.blankdisplays">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.10bitsurfaces">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.dither">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.ditherdepth">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmsenabled">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmsmode">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cms3dlut">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.displayprofile">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmswhitepoint">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmsprimaries">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmsgammamode">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmsgamma">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.cmslutsize">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <setting id="videoscreen.usesystemsdrpeakluminance">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="3">
         <visible>false</visible>
+      </group>
+      <group id="4">
+        <visible>false</visible>
+      </group>
+      <group id="5">
+        <setting id="videoscreen.noofbuffers">
+          <visible>false</visible>
+        </setting>
+        <setting id="videoscreen.calibrationalignment">
+          <visible>false</visible>
+        </setting>
+      </group>
+    </category>
+    <category id="screengeometry">
+      <visible>false</visible>
+    </category>
+    <category id="audio">
+      <group id="1">
+        <setting id="audiooutput.config">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.volumesteps">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.maintainoriginalvolume">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.stereoupmix">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.lowlatency">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.processquality">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.atempothreshold">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.samplerate">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.streamnoise">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.mixsublevel">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <setting id="audiooutput.guisoundvolume">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.soundskin">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="3">
+        <setting id="audiooutput.passthroughvolumecontrol">
+          <visible>false</visible>
+        </setting>
+        <setting id="audiooutput.silencefiller">
+          <visible>false</visible>
+        </setting>
       </group>
     </category>
     <category id="input">
+      <group id="1">
+        <setting id="input.peripherallibraries">
+          <visible>false</visible>
+        </setting>
+      </group>
       <group id="2">
-        <setting id="input.enablejoystick">
-          <visible>false</visible>
-        </setting>
-        <setting id="input.controllerconfig">
-          <visible>false</visible>
-        </setting>
-        <setting id="input.rumblenotify">
-          <visible>false</visible>
-        </setting>
-        <setting id="input.testrumble">
-          <visible>false</visible>
-        </setting>
-        <setting id="input.controllerpoweroff">
-          <visible>false</visible>
-        </setting>
+        <visible>false</visible>
       </group>
     </category>
     <category id="network">
       <visible>false</visible>
     </category>
+    <category id="powermanagement">
+      <group id="1">
+        <setting id="powermanagement.shutdowntime">
+          <visible>false</visible>
+        </setting>
+        <setting id="powermanagement.shutdownstate">
+          <visible>false</visible>
+        </setting>
+        <setting id="powermanagement.waitfornetwork">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <visible>false</visible>
+      </group>
+    </category>
     <category id="addons">
       <visible>false</visible>
+    </category>
+    <category id="logging">
+      <group id="1">
+        <setting id="debug.extralogging">
+          <visible>false</visible>
+        </setting>
+        <setting id="debug.setextraloglevel">
+          <visible>false</visible>
+        </setting>
+        <setting id="debug.screenshotpath">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2">
+        <setting id="eventlog.enabled">
+          <visible>false</visible>
+        </setting>
+        <setting id="eventlog.enablednotifications">
+          <visible>false</visible>
+        </setting>
+      </group>
     </category>
   </section>
   <section id="interface">
     <category id="skin">
       <group id="1">
         <setting id="lookandfeel.skin">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.skinsettings">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.skintheme">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.skincolors">
           <visible>false</visible>
         </setting>
         <setting id="lookandfeel.stereostrength">
@@ -142,7 +503,21 @@
       </group>
     </category>
     <category id="regional">
+      <group id="1">
+        <setting id="locale.charset">
+          <visible>false</visible>
+        </setting>
+      </group>
       <group id="2">
+        <setting id="locale.shortdateformat">
+          <visible>false</visible>
+        </setting>
+        <setting id="locale.longdateformat">
+          <visible>false</visible>
+        </setting>
+        <setting id="locale.timeformat">
+          <visible>false</visible>
+        </setting>
         <setting id="locale.temperatureunit">
           <visible>false</visible>
         </setting>
@@ -152,6 +527,9 @@
       </group>
     </category>
     <category id="masterlock">
+      <visible>false</visible>
+    </category>
+    <category id="other">
       <visible>false</visible>
     </category>
   </section>
