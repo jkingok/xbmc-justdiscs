@@ -7,11 +7,12 @@ chapter, that seeking works, and that every audio format on the disc plays.
 Guards the Blu-ray part of the FFmpeg trimming (JUSTDISCS_DVD_FFMPEG) too.
 
 With --app it installs and runs the app in the tvOS simulator. Without it, it
-drives a player that is already running on this computer.
+drives a player that is already running on this computer. With --url it plays an
+ISO that is served already, such as by discd, instead of serving one itself.
 
 Usage:
   e2e_bluray.py [--app PATH/JustDiscs.app] [--device NAME]
-                [--iso DiscRevival-BD-Test.iso] [--out results-DIR]
+                [--iso DiscRevival-BD-Test.iso | --url URL] [--out results-DIR]
 """
 import argparse
 import json
@@ -67,6 +68,7 @@ def main():
     ap.add_argument("--app")
     ap.add_argument("--device")
     ap.add_argument("--iso", default=os.path.join(HERE, "DiscRevival-BD-Test.iso"))
+    ap.add_argument("--url")
     ap.add_argument("--port", type=int, default=8002)
     ap.add_argument("--out", default=os.path.join(os.getcwd(), time.strftime("results-bluray-%Y%m%d-%H%M%S")))
     ap.add_argument("--keep-running", action="store_true")
@@ -78,14 +80,16 @@ def main():
         run.shot = lambda name: None
     started = time.time()
 
-    if not os.path.exists(a.iso):
+    if not a.url and not os.path.exists(a.iso):
         print(f"Building test ISO {a.iso}", flush=True)
         sh(os.path.join(HERE, "make_test_bluray.py"), a.iso, capture=False)
 
     http_log = os.path.join(a.out, "http.jsonl")
-    srv = range_server.make_server(os.path.dirname(os.path.abspath(a.iso)), a.port, http_log, "127.0.0.1")
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{a.port}/{os.path.basename(a.iso)}"
+    url = a.url
+    if not url:
+        srv = range_server.make_server(os.path.dirname(os.path.abspath(a.iso)), a.port, http_log, "127.0.0.1")
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{a.port}/{os.path.basename(a.iso)}"
 
     bundle_id = launch(a.app, a.device) if a.app else None
 
@@ -110,9 +114,10 @@ def main():
     has_menu = open_disc(rpc, url)
     time.sleep(3)
     run.shot("bd-01-menu")
-    ranged = [r for r in read_http_log(http_log) if r["status"] == 206]
     run.check("open: player started with a Blu-ray menu", has_menu)
-    run.check("open: ISO read with Range requests", len(ranged) > 0, ranged=len(ranged))
+    if not a.url:
+        ranged = [r for r in read_http_log(http_log) if r["status"] == 206]
+        run.check("open: ISO read with Range requests", len(ranged) > 0, ranged=len(ranged))
 
     press(rpc, "Input.Down", "Input.Select")
     c = wait_for(lambda: (lambda c: c if c and c[1] == 3 else None)(chapters(rpc)), 8, step=0.25)
