@@ -523,7 +523,9 @@ CVideoInfoScanner::~CVideoInfoScanner()
           else if (HasNoMedia(items[i]->GetPath()))
             items.Remove(i);
         }
-        items.Stack();
+        // "Part 1" and "Part 2" of a song are two music videos
+        if (content != ContentType::MUSICVIDEOS)
+          items.Stack();
 
         // force sorting consistency to avoid hash mismatch between platforms
         // sort by filename as always present for any files, but keep case sensitivity
