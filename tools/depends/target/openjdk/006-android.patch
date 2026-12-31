@@ -67,6 +67,23 @@ index 2326505d1..249dda819 100644
  else
    LIBFONTMANAGER_EXCLUDE_FILES += fontpath.c lcdglyph.c
  endif
+diff --git a/src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp b/src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp
+--- a/src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp
++++ b/src/hotspot/cpu/aarch64/macroAssembler_aarch64.cpp
+@@ -6721,9 +6721,13 @@
+ // On other systems, the helper is a usual C function.
+ //
+ void MacroAssembler::get_thread(Register dst) {
++#ifdef __ANDROID__
++  RegSet saved_regs = RegSet::range(r0, r17) + lr - dst;
++#else
+   RegSet saved_regs =
+     BSD_ONLY(RegSet::range(r0, r17) + lr - dst)
+     NOT_BSD (RegSet::range(r0, r1)  + lr - dst);
++#endif
+ 
+   protect_return_address();
+   push(saved_regs, sp);
 diff --git a/src/hotspot/cpu/arm/icache_arm.cpp b/src/hotspot/cpu/arm/icache_arm.cpp
 index 53e982475..5b54a50a2 100644
 --- a/src/hotspot/cpu/arm/icache_arm.cpp
@@ -223,6 +240,42 @@ index 1eee76b46..74746117f 100644
  }
  
  bool os::message_box(const char* title, const char* message) {
+diff --git a/src/hotspot/os_cpu/linux_aarch64/javaThread_linux_aarch64.hpp b/src/hotspot/os_cpu/linux_aarch64/javaThread_linux_aarch64.hpp
+--- a/src/hotspot/os_cpu/linux_aarch64/javaThread_linux_aarch64.hpp
++++ b/src/hotspot/os_cpu/linux_aarch64/javaThread_linux_aarch64.hpp
+@@ -47,6 +47,13 @@
+   bool pd_get_top_frame(frame* fr_addr, void* ucontext, bool isInJava);
+ public:
+ 
++#ifdef __ANDROID__
++  // No ELF TLS before API 29, so this can't be the assembly version
++  static Thread *aarch64_get_thread_helper() {
++    return Thread::current();
++  }
++#else
+   static Thread *aarch64_get_thread_helper();
++#endif
+ 
+ #endif // OS_CPU_LINUX_AARCH64_JAVATHREAD_LINUX_AARCH64_HPP
+diff --git a/src/hotspot/os_cpu/linux_aarch64/threadLS_linux_aarch64.S b/src/hotspot/os_cpu/linux_aarch64/threadLS_linux_aarch64.S
+--- a/src/hotspot/os_cpu/linux_aarch64/threadLS_linux_aarch64.S
++++ b/src/hotspot/os_cpu/linux_aarch64/threadLS_linux_aarch64.S
+@@ -28,6 +28,7 @@
+         // Clobber x1, flags.
+         // All other registers are preserved,
+ 
++#ifndef __ANDROID__
+ DECLARE_FUNC(_ZN10JavaThread25aarch64_get_thread_helperEv):
+         hint #0x19      // paciasp
+         stp x29, x30, [sp, -16]!
+@@ -44,6 +45,7 @@
+         ret
+ 
+         .size _ZN10JavaThread25aarch64_get_thread_helperEv, .-_ZN10JavaThread25aarch64_get_thread_helperEv
++#endif
+ 
+ /* Emit .note.gnu.property section in case of PAC or BTI being enabled.
+  * For more details see "ELF for the Arm(R) 64-bit Architecture (AArch64)".
 diff --git a/src/hotspot/os_cpu/linux_arm/linux_arm_32.S b/src/hotspot/os_cpu/linux_arm/linux_arm_32.S
 index a866858da..db3a44c71 100644
 --- a/src/hotspot/os_cpu/linux_arm/linux_arm_32.S
