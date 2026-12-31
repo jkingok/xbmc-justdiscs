@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Hides the settings JustDiscs has no use for, on every platform. They keep their defaults. -->
+<settings>
+  <section id="player">
+    <category id="videoplayer">
+      <group id="4"> <!-- stereoscopic 3D -->
+        <visible>false</visible>
+      </group>
+      <group id="5"> <!-- teletext -->
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="musicplayer">
+      <group id="2">
+        <setting id="musicplayer.visualisation">
+          <visible>false</visible>
+        </setting>
+      </group>
+    </category>
+    <category id="pictures">
+      <visible>false</visible>
+    </category>
+    <category id="subtitles">
+      <group id="1">
+        <setting id="subtitles.stereoscopicdepth">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="4"> <!-- download services -->
+        <visible>false</visible>
+      </group>
+    </category>
+  </section>
+  <section id="media">
+    <category id="library">
+      <group id="1">
+        <setting id="source.pictures">
+          <visible>false</visible>
+        </setting>
+      </group>
+      <group id="2"> <!-- video library -->
+        <visible>false</visible>
+      </group>
+      <group id="3"> <!-- music library -->
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="video">
+      <group id="3"> <!-- library -->
+        <visible>false</visible>
+      </group>
+      <group id="4"> <!-- artwork -->
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="music">
+      <group id="1"> <!-- library -->
+        <visible>false</visible>
+      </group>
+      <group id="2"> <!-- information providers -->
+        <visible>false</visible>
+      </group>
+      <group id="3"> <!-- artwork -->
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="pictures">
+      <visible>false</visible>
+    </category>
+  </section>
+  <section id="services">
+    <category id="control">
+      <group id="1">
+        <setting id="services.webskin">
+          <visible>false</visible>
+        </setting>
+      </group>
+    </category>
+    <category id="upnp">
+      <visible>false</visible>
+    </category>
+    <category id="airplay">
+      <visible>false</visible>
+    </category>
+    <category id="smb">
+      <visible>false</visible>
+    </category>
+    <category id="nfs">
+      <visible>false</visible>
+    </category>
+    <category id="weather">
+      <visible>false</visible>
+    </category>
+  </section>
+  <section id="system">
+    <category id="display">
+      <group id="4"> <!-- stereoscopic 3D -->
+        <visible>false</visible>
+      </group>
+    </category>
+    <category id="input">
+      <group id="2">
+        <setting id="input.enablejoystick">
+          <visible>false</visible>
+        </setting>
+        <setting id="input.controllerconfig">
+          <visible>false</visible>
+        </setting>
+        <setting id="input.rumblenotify">
+          <visible>false</visible>
+        </setting>
+        <setting id="input.testrumble">
+          <visible>false</visible>
+        </setting>
+        <setting id="input.controllerpoweroff">
+          <visible>false</visible>
+        </setting>
+      </group>
+    </category>
+    <category id="network">
+      <visible>false</visible>
+    </category>
+    <category id="addons">
+      <visible>false</visible>
+    </category>
+  </section>
+  <section id="interface">
+    <category id="skin">
+      <group id="1">
+        <setting id="lookandfeel.skin">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.stereostrength">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.enablerssfeeds">
+          <visible>false</visible>
+        </setting>
+        <setting id="lookandfeel.rssedit">
+          <visible>false</visible>
+        </setting>
+      </group>
+    </category>
+    <category id="regional">
+      <group id="2">
+        <setting id="locale.temperatureunit">
+          <visible>false</visible>
+        </setting>
+        <setting id="locale.speedunit">
+          <visible>false</visible>
+        </setting>
+      </group>
+    </category>
+    <category id="masterlock">
+      <visible>false</visible>
+    </category>
+  </section>
+</settings>

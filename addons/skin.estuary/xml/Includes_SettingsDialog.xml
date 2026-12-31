@@ -47,24 +47,6 @@
 		</definition>
 	</include>
 	<include name="SettingsDialogStreamSelectionContent">
-		<control type="button" id="22106">
-			<include content="DialogSettingButton">
-				<param name="width" value="1000" />
-			</include>
-			<label>$LOCALIZE[31115]</label>
-			<label2>[B]$VAR[ActiveVideoPlayerSubtitle]$VAR[ActiveVideoPlayerSubtitleLanguage, | ][/B]</label2>
-			<onclick>DialogSelectSubtitle</onclick>
-			<enable>VideoPlayer.HasSubtitles</enable>
-		</control>
-		<control type="button" id="22105">
-			<include content="DialogSettingButton">
-				<param name="width" value="1000" />
-			</include>
-			<label>$LOCALIZE[31112]</label>
-			<label2>[B]$VAR[AudioCodecVar]$VAR[AudioChannelsVar, ]$VAR[ActiveVideoPlayerAudioLanguage, | ][/B]</label2>
-			<onclick>DialogSelectAudio</onclick>
-			<enable>Integer.IsGreater(VideoPlayer.AudioStreamCount,1)</enable>
-		</control>
 		<control type="button" id="22110">
 			<include content="DialogSettingButton">
 				<param name="width" value="1000" />
@@ -85,23 +67,6 @@
 			<include>DialogSettingButton</include>
 			<label>$LOCALIZE[24133]</label>
 			<onclick>ActivateWindow(osdsubtitlesettings)</onclick>
-		</control>
-		<control type="button" id="22103">
-			<include>DialogSettingButton</include>
-			<label>$LOCALIZE[13395]</label>
-			<onclick>ActivateWindow(osdvideosettings)</onclick>
-		</control>
-		<control type="button" id="22104">
-			<include>DialogSettingButton</include>
-			<label>$LOCALIZE[36560]</label>
-			<onclick>ActivateWindow(osdcmssettings)</onclick>
-			<visible>System.HasCMS</visible>
-		</control>
-		<control type="button" id="22107">
-			<include>DialogSettingButton</include>
-			<label>$LOCALIZE[31132]</label>
-			<onclick>PlayerProgramSelect</onclick>
-			<visible>Player.HasPrograms</visible>
 		</control>
 		<control type="button" id="22108">
 			<include>DialogSettingButton</include>
