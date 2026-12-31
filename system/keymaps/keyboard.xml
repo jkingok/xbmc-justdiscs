@@ -459,6 +459,12 @@
       <f11 mod="alt">CycleToneMapMethod</f11>
     </keyboard>
   </FullscreenVideo>
+  <FullscreenMusicVideo>
+    <keyboard>
+      <up>SkipNext</up>
+      <down>SkipPrevious</down>
+    </keyboard>
+  </FullscreenMusicVideo>
   <FullscreenGame>
     <keyboard>
       <f>FastForward</f>

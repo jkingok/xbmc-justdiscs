@@ -109,7 +109,7 @@ NSTimeInterval REPEATED_KEYPRESS_PAUSE_S = 0.05;
   // if queue is empty - skip this timer event before letting it process
   CWinSystemTVOS* winSystem(dynamic_cast<CWinSystemTVOS*>(CServiceBroker::GetWinSystem()));
   if (!winSystem->GetQueueSize())
-    [g_xbmcController.inputHandler sendButtonPressed:[theTimer.userInfo intValue]];
+    [g_xbmcController.inputHandler sendButtonRepeated:[theTimer.userInfo intValue]];
 }
 
 #pragma mark - remoteControlEventwith
