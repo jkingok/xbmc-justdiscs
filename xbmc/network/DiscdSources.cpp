@@ -56,6 +56,13 @@ struct Drive
   std::string status;
 };
 
+// What a discd shares. An older one doesn't say, and has everything in one folder.
+struct Shares
+{
+  Sources videos;
+  Sources music;
+};
+
 struct Update
 {
   KODI::MESSAGING::ThreadMessageCallback message;
@@ -88,7 +95,37 @@ std::string GetStatus(const CVariant& drive)
   return status;
 }
 
-void AddDrives(const std::string& path, std::vector<Drive>& drives)
+Shares GetShares(const std::string& name, const std::string& path, const CVariant& status)
+{
+  Shares shares;
+  if (!status.isMember("shares"))
+  {
+    shares = {{{name, path}}, {{name, path}}};
+    const std::string karaoke{path + "karaoke/"};
+    if (XFILE::CDirectory::Exists(karaoke, false))
+      shares.videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(40877),
+                            karaoke);
+    return shares;
+  }
+
+  for (auto it = status["shares"].begin_array(); it != status["shares"].end_array(); ++it)
+  {
+    std::string folder{(*it)["path"].asString()};
+    StringUtils::TrimLeft(folder, "/");
+    URIUtils::AddSlashAtEnd(folder);
+    CURL url{path};
+    url.SetFileName(folder);
+
+    const std::string type{(*it)["type"].asString()};
+    if (type == "video")
+      shares.videos.emplace((*it)["name"].asString(), url.Get());
+    else if (type == "music")
+      shares.music.emplace((*it)["name"].asString(), url.Get());
+  }
+  return shares;
+}
+
+bool GetDiscdStatus(const std::string& path, CVariant& status)
 {
   CURL url{path};
   url.SetProtocol("http");
@@ -97,10 +134,11 @@ void AddDrives(const std::string& path, std::vector<Drive>& drives)
   XFILE::CCurlFile http;
   http.SetTimeout(2);
   std::string body;
-  CVariant status;
-  if (!http.Get(url.Get(), body) || !CJSONVariantParser::Parse(body, status))
-    return;
+  return http.Get(url.Get(), body) && CJSONVariantParser::Parse(body, status);
+}
 
+void AddDrives(const CVariant& status, std::vector<Drive>& drives)
+{
   for (auto it = status["drives"].begin_array(); it != status["drives"].end_array(); ++it)
   {
     std::string text{GetStatus(*it)};
@@ -225,7 +263,7 @@ void CDiscdSources::Process()
   browser->Start();
 
   Sources known;
-  std::set<std::string> karaoke;
+  std::map<std::string, Shares> shares; // by the discd's path
   while (!m_bStop)
   {
     Sources found;
@@ -244,26 +282,27 @@ void CDiscdSources::Process()
 
     std::vector<Drive> drives;
     std::set<std::string> paths; // a discd can announce itself under several names
-    Sources videos{found};
+    Sources videos;
+    Sources music;
     for (const auto& [name, path] : found)
     {
       if (!paths.insert(path).second)
         continue;
-      AddDrives(path, drives);
 
-      const std::string folder{path + "karaoke/"};
-      if (karaoke.contains(folder) || XFILE::CDirectory::Exists(folder, false))
+      CVariant status;
+      if (GetDiscdStatus(path, status))
       {
-        karaoke.insert(folder);
-        videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(40877),
-                       folder);
+        AddDrives(status, drives);
+        shares[path] = GetShares(name, path, status);
       }
+      videos.insert(shares[path].videos.begin(), shares[path].videos.end());
+      music.insert(shares[path].music.begin(), shares[path].music.end());
     }
 
-    auto* update{new Update{{},
-                            {{MediaSection::VIDEO, std::move(videos)},
-                             {MediaSection::MUSIC, std::move(found)}},
-                            std::move(drives)}};
+    auto* update{new Update{
+        {},
+        {{MediaSection::VIDEO, std::move(videos)}, {MediaSection::MUSIC, std::move(music)}},
+        std::move(drives)}};
     update->message = {&Apply, update};
     CServiceBroker::GetAppMessenger()->PostMsg(TMSG_CALLBACK, -1, -1,
                                                static_cast<void*>(&update->message));

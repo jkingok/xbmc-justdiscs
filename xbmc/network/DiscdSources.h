@@ -11,7 +11,7 @@
 #include "threads/Thread.h"
 
 /*!
- * \brief Shows each discd on the local network as a video and a music source
+ * \brief Shows what each discd on the local network shares as video and music sources
  *
  * The sources only exist while discd announces itself, and aren't saved.
  */
