@@ -41,8 +41,6 @@
       <rightanalogtrigger>ScrollDown</rightanalogtrigger>
       <rightthumbstickleft>AnalogSeekBack</rightthumbstickleft>
       <rightthumbstickright>AnalogSeekForward</rightthumbstickright>
-      <rightthumbstickup>VolumeUp</rightthumbstickup>
-      <rightthumbstickdown>VolumeDown</rightthumbstickdown>
     </gamepad>
   </global>
   <FileManager>

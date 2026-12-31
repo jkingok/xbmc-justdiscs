@@ -80,10 +80,6 @@
       <leftstick direction="right">Right</leftstick>
       <leftstick direction="up">Up</leftstick>
       <leftstick direction="down">Down</leftstick>
-      <rightstick direction="left">VolumeDown</rightstick>
-      <rightstick direction="right">VolumeUp</rightstick>
-      <rightstick direction="up">VolumeUp</rightstick>
-      <rightstick direction="down">VolumeDown</rightstick>
     </joystick>
   </global>
   <Home>
@@ -140,11 +136,6 @@
     <joystick profile="game.controller.default">
       <start holdtime="1000">OSD</start>
       <guide>OSD</guide>
-      <!-- Give games access to volume controls -->
-      <rightstick direction="left" hotkey="back">VolumeDown</rightstick>
-      <rightstick direction="right" hotkey="back">VolumeUp</rightstick>
-      <rightstick direction="up" hotkey="back">VolumeUp</rightstick>
-      <rightstick direction="down" hotkey="back">VolumeDown</rightstick>
       <!-- RetroPie hotkeys, ref: https://github.com/RetroPie/RetroPie-Setup/wiki/RetroArch-Configuration -->
       <!--
       <b hotkey="back">Player.Reset</b>

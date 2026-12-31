@@ -81,9 +81,6 @@
       <fullscreen>FullScreen</fullscreen>
       <printscreen>Screenshot</printscreen>
       <s mod="ctrl">Screenshot</s>
-      <minus>VolumeDown</minus>
-      <plus>VolumeUp</plus>
-      <equals>VolumeUp</equals>
       <zero>Number0</zero>
       <one>Number1</one>
       <two>Number2</two>
@@ -94,8 +91,6 @@
       <seven>Number7</seven>
       <eight>Number8</eight>
       <nine>Number9</nine>
-      <numpadminus>VolumeDown</numpadminus>
-      <numpadplus>VolumeUp</numpadplus>
       <numpadzero>Number0</numpadzero>
       <numpadone>Number1</numpadone>
       <numpadtwo>Number2</numpadtwo>
@@ -137,9 +132,6 @@
       <setup>ActivateWindow(Settings)</setup>
       <browser_home>ActivateWindow(Home)</browser_home>
       <homepage>ActivateWindow(Home)</homepage>
-      <volume_mute>Mute</volume_mute>
-      <volume_down>VolumeDown</volume_down>
-      <volume_up>VolumeUp</volume_up>
       <next_track>SkipNext</next_track>
       <prev_track>SkipPrevious</prev_track>
       <next>SkipNext</next>
@@ -201,9 +193,6 @@
       <d mod="ctrl">Info</d>              <!-- MCE Details -->
       <r mod="ctrl">Record</r>            <!-- Record -->
       <f4 mod="alt">PreviousMenu</f4>     <!-- Exit -->
-      <f10>VolumeUp</f10>                 <!-- MCE Vol up -->
-      <f9>VolumeDown</f9>                 <!-- MCE Vol down -->
-      <f8>Mute</f8>                       <!-- MCE mute -->
       <g mod="ctrl">ActivateWindow(TVGuide)</g>  <!-- MCE Guide -->
       <m mod="ctrl">ActivateWindow(music)</m>    <!-- MCE My music -->
       <i mod="ctrl">ActivateWindow(pictures)</i> <!-- MCE My pictures -->
@@ -451,9 +440,6 @@
       <pagedown>SkipPrevious</pagedown>
       <channel_up>SkipNext</channel_up>
       <channel_down>SkipPrevious</channel_down>
-      <plus mod="ctrl">VolAmpUp</plus>
-      <equals mod="ctrl">VolAmpUp</equals>
-      <minus mod="ctrl">VolAmpDown</minus>
       <b mod="ctrl">CreateBookmark</b>
       <b mod="alt">CreateEpisodeBookmark</b>
       <f11 mod="alt">CycleToneMapMethod</f11>
@@ -462,7 +448,9 @@
   <FullscreenMusicVideo>
     <keyboard>
       <up>SkipNext</up>
+      <up mod="longpress">AudioNextLanguage</up>
       <down>SkipPrevious</down>
+      <down mod="longpress">NextSubtitle</down>
     </keyboard>
   </FullscreenMusicVideo>
   <FullscreenGame>

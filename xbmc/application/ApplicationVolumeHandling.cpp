@@ -27,10 +27,6 @@
 #include "settings/lib/Setting.h"
 #include "utils/XMLUtils.h"
 
-#if defined(TARGET_ANDROID)
-#include "platform/android/activity/XBMCApp.h"
-#endif
-
 #include <cmath>
 
 #include <tinyxml.h>
@@ -46,9 +42,10 @@ float CApplicationVolumeHandling::GetVolumeRatio() const
   return m_volumeLevel;
 }
 
-void CApplicationVolumeHandling::SetHardwareVolume(float hardwareVolume)
+void CApplicationVolumeHandling::SetHardwareVolume(float)
 {
-  m_volumeLevel = std::clamp(hardwareVolume, VOLUME_MINIMUM, VOLUME_MAXIMUM);
+  // JustDiscs plays at full level, the volume belongs to the TV or receiver
+  m_volumeLevel = VOLUME_MAXIMUM;
 
   IAE* ae = CServiceBroker::GetActiveAE();
   if (ae)
@@ -108,20 +105,13 @@ void CApplicationVolumeHandling::SetMute(bool mute)
   if (m_muted != mute)
   {
     ToggleMute();
-    m_muted = mute;
   }
 }
 
 void CApplicationVolumeHandling::Mute()
 {
-  if (CServiceBroker::GetPeripherals().Mute())
-    return;
-
-  IAE* ae = CServiceBroker::GetActiveAE();
-  if (ae)
-    ae->SetMute(true);
-  m_muted = true;
-  VolumeChanged();
+  // Only a TV or receiver can be muted, over CEC
+  CServiceBroker::GetPeripherals().Mute();
 }
 
 void CApplicationVolumeHandling::UnMute()
@@ -162,19 +152,8 @@ void CApplicationVolumeHandling::CacheReplayGainSettings(const CSettings& settin
 
 bool CApplicationVolumeHandling::Load(const TiXmlNode* settings)
 {
-  if (!settings)
-    return false;
-
-  const TiXmlElement* audioElement = settings->FirstChildElement("audio");
-  if (audioElement)
-  {
-    XMLUtils::GetBoolean(audioElement, "mute", m_muted);
-    if (!XMLUtils::GetFloat(audioElement, "fvolumelevel", m_volumeLevel, VOLUME_MINIMUM,
-                            VOLUME_MAXIMUM))
-      m_volumeLevel = VOLUME_MAXIMUM;
-  }
-
-  return true;
+  // A level saved by an earlier version is ignored
+  return settings != nullptr;
 }
 
 bool CApplicationVolumeHandling::Save(TiXmlNode* settings) const
@@ -226,7 +205,6 @@ bool CApplicationVolumeHandling::OnAction(const CAction& action)
   {
     case ACTION_MUTE:
       ToggleMute();
-      ShowVolumeBar(&action);
       return true;
 
     case ACTION_TOGGLE_DIGITAL_ANALOG:
@@ -235,13 +213,7 @@ bool CApplicationVolumeHandling::OnAction(const CAction& action)
 
     case ACTION_VOLUME_UP:
     case ACTION_VOLUME_DOWN:
-      if (!action.GetAmount())
-        return false;
-      [[fallthrough]];
     case ACTION_VOLUME_SET:
-      ChangeVolume(action);
-      // show visual feedback of volume or passthrough indicator
-      ShowVolumeBar(&action);
       return true;
 
     default:
@@ -261,44 +233,4 @@ void CApplicationVolumeHandling::TogglePassthrough()
     CGUIMessage msg(GUI_MSG_WINDOW_INIT, 0, 0, WINDOW_INVALID, windowManager.GetActiveWindow());
     windowManager.SendMessage(msg);
   }
-}
-
-void CApplicationVolumeHandling::ChangeVolume(const CAction& action)
-{
-  const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
-  const auto appPlayer{CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()};
-
-  // The level cannot be applied to a bitstream, but with volume control enabled
-  // it is still adjusted and announced, so an external processor can follow it
-  if (appPlayer->IsPassthrough() &&
-      !settings->GetBool(CSettings::SETTING_AUDIOOUTPUT_PASSTHROUGHVOLUMECONTROL))
-    return;
-
-  if (IsMuted())
-    UnMute();
-
-// Android has steps based on the max available volume level
-#if defined(TARGET_ANDROID)
-  const float step = (VOLUME_MAXIMUM - VOLUME_MINIMUM) / CXBMCApp::GetMaxSystemVolume();
-#else
-  int volumesteps = settings->GetInt(CSettings::SETTING_AUDIOOUTPUT_VOLUMESTEPS);
-  // sanity check
-  if (volumesteps == 0)
-    volumesteps = 90;
-
-  float step = (VOLUME_MAXIMUM - VOLUME_MINIMUM) / volumesteps;
-  if (action.GetRepeat())
-    step *= action.GetRepeat() * 50; // 50 fps
-#endif
-
-  float volume = GetVolumeRatio();
-  if (action.GetID() == ACTION_VOLUME_UP)
-    volume += action.GetAmount() * action.GetAmount() * step;
-  else if (action.GetID() == ACTION_VOLUME_DOWN)
-    volume -= action.GetAmount() * action.GetAmount() * step;
-  else
-    volume = action.GetAmount() * step;
-
-  if (volume != GetVolumeRatio())
-    SetVolume(volume, false);
 }
