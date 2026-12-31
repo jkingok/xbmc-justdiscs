@@ -97,14 +97,22 @@ std::string GetStatus(const CVariant& drive)
 
 Shares GetShares(const std::string& name, const std::string& path, const CVariant& status)
 {
-  if (!status.isMember("shares"))
-    return {{{name, path}}, {{name, path}}};
-
   Shares shares;
+  if (!status.isMember("shares"))
+  {
+    shares = {{{name, path}}, {{name, path}}};
+    const std::string karaoke{path + "karaoke/"};
+    if (XFILE::CDirectory::Exists(karaoke, false))
+      shares.videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(40877),
+                            karaoke);
+    return shares;
+  }
+
   for (auto it = status["shares"].begin_array(); it != status["shares"].end_array(); ++it)
   {
     std::string folder{(*it)["path"].asString()};
     StringUtils::TrimLeft(folder, "/");
+    URIUtils::AddSlashAtEnd(folder);
     CURL url{path};
     url.SetFileName(folder);
 
@@ -256,7 +264,6 @@ void CDiscdSources::Process()
 
   Sources known;
   std::map<std::string, Shares> shares; // by the discd's path
-  std::set<std::string> karaoke;
   while (!m_bStop)
   {
     Sources found;
@@ -290,17 +297,6 @@ void CDiscdSources::Process()
       }
       videos.insert(shares[path].videos.begin(), shares[path].videos.end());
       music.insert(shares[path].music.begin(), shares[path].music.end());
-
-      for (const auto& [_, share] : shares[path].videos)
-      {
-        const std::string folder{share + "karaoke/"};
-        if (karaoke.contains(folder) || XFILE::CDirectory::Exists(folder, false))
-        {
-          karaoke.insert(folder);
-          videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(40877),
-                         folder);
-        }
-      }
     }
 
     auto* update{new Update{
