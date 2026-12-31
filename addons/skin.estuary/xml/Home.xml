@@ -238,7 +238,7 @@
 					</itemlayout>
 					<content>
 						<item>
-							<label>$LOCALIZE[31617]</label>
+							<label>$LOCALIZE[3]</label>
 							<onclick>ActivateWindow(Videos,files,return)</onclick>
 							<property name="menu_id">$NUMBER[11000]</property>
 							<thumb>icons/sidemenu/disc.png</thumb>
