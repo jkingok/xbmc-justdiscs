@@ -113,6 +113,11 @@ extern "C" int debug_callback(CURL_HANDLE *handle, curl_infotype info, char *out
   return 0;
 }
 
+extern "C" size_t discard_body_callback(char*, size_t size, size_t nitems, void*)
+{
+  return size * nitems;
+}
+
 /* curl calls this routine to get more data */
 extern "C" size_t write_callback(char *buffer,
                size_t size,
@@ -142,7 +147,7 @@ extern "C" size_t header_callback(void *ptr, size_t size, size_t nmemb, void *st
   return state->HeaderCallback(ptr, size, nmemb);
 }
 
-/* used only by CCurlFile::Stat to bail out of unwanted transfers */
+/* used only by CCurlFile::Exists to bail out of unwanted transfers */
 extern "C" int transfer_abort_callback(void *clientp,
                curl_off_t dltotal,
                curl_off_t dlnow,
@@ -180,7 +185,8 @@ static bool IsTransientCurlError(CURLcode result)
 
 static CURLcode PerformWithTransientRetries(CURL_HANDLE* easyHandle,
                                             const CURL& url,
-                                            const char* functionName)
+                                            const char* functionName,
+                                            bool retryEmptyResponse = false)
 {
   const int maxRetries =
       CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_curlretries;
@@ -189,7 +195,9 @@ static CURLcode PerformWithTransientRetries(CURL_HANDLE* easyHandle,
   for (int attempt = 0; attempt <= maxRetries; ++attempt)
   {
     result = g_curlInterface.easy_perform(easyHandle);
-    if (!IsTransientCurlError(result) || attempt == maxRetries)
+    const bool shouldRetry =
+        IsTransientCurlError(result) || (retryEmptyResponse && result == CURLE_GOT_NOTHING);
+    if (!shouldRetry || attempt == maxRetries)
       break;
 
     // Force the next probe off the failed/reused connection.
@@ -1373,17 +1381,32 @@ bool CCurlFile::Exists(const CURL& url)
 
   CURL url2(url);
   ParseAndCorrectUrl(url2);
+  const bool isHttp = url2.IsProtocol("http") || url2.IsProtocol("https");
+  const bool isPropfind = StringUtils::CompareNoCase(m_customrequest, "PROPFIND") == 0;
 
   assert(m_state->m_easyHandle == NULL);
   g_curlInterface.easy_acquire(url2.GetProtocol().c_str(),
                               url2.GetHostName().c_str(),
                               &m_state->m_easyHandle, NULL);
 
-  SetCommonOptions(m_state);
+  // Fail-on-error closes the connection after an error status. Keep it for FTP so an HTTP
+  // proxy error does not read as success, and for custom requests such as PROPFIND, whose
+  // error body would stay on the pooled connection.
+  SetCommonOptions(m_state, !isHttp || !m_customrequest.empty());
   SetRequestHeaders(m_state);
   g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_TIMEOUT, CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_curlconnecttimeout);
-  g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOBODY, 1);
-  g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_WRITEDATA, NULL); /* will cause write failure*/
+  if (isPropfind)
+  {
+    // Consume the body before returning the connection to the pool.
+    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_WRITEFUNCTION,
+                                discard_body_callback);
+  }
+  else
+  {
+    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOBODY, 1);
+    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_WRITEDATA,
+                                NULL); /* will cause write failure*/
+  }
 
   if(url2.IsProtocol("ftp") || url2.IsProtocol("ftps"))
   {
@@ -1395,52 +1418,53 @@ bool CCurlFile::Exists(const CURL& url)
       g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_FTP_FILEMETHOD, CURLFTPMETHOD_NOCWD);
   }
 
-  CURLcode result = PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__);
+  CURLcode result =
+      PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__, isPropfind);
 
-  if (result == CURLE_WRITE_ERROR || result == CURLE_OK)
+  long responseCode = 0;
+  g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &responseCode);
+  const bool httpStatus = isHttp || result == CURLE_HTTP_RETURNED_ERROR;
+
+  if (httpStatus && responseCode >= 400)
+  {
+    if (responseCode == 405 && !isPropfind)
+    {
+      // If we get a Method Not Allowed response, retry with a GET Request
+      g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOBODY, 0);
+
+      g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_FILETIME, 1);
+      g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_XFERINFOFUNCTION,
+                                  transfer_abort_callback);
+      g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOPROGRESS, 0);
+
+      curl_slist* list = NULL;
+      list =
+          g_curlInterface.slist_append(list, "Range: bytes=0-1"); /* try to only request 1 byte */
+      g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_HTTPHEADER, list);
+
+      result = PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__);
+      g_curlInterface.slist_free_all(list);
+
+      g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &responseCode);
+
+      if (responseCode < 400 && (result == CURLE_WRITE_ERROR || result == CURLE_OK))
+      {
+        g_curlInterface.easy_release(&m_state->m_easyHandle, NULL);
+        return true;
+      }
+
+      if (responseCode >= 400 && responseCode != 404)
+        CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: HTTP returned error {}", __FUNCTION__,
+                  url.GetRedacted(), responseCode);
+    }
+    else if (responseCode != 404)
+      CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: HTTP returned error {}", __FUNCTION__,
+                url.GetRedacted(), responseCode);
+  }
+  else if (result == CURLE_OK || (!isPropfind && result == CURLE_WRITE_ERROR))
   {
     g_curlInterface.easy_release(&m_state->m_easyHandle, NULL);
     return true;
-  }
-
-  if (result == CURLE_HTTP_RETURNED_ERROR)
-  {
-    long code;
-    if(g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &code) == CURLE_OK && code != 404 )
-    {
-      if (code == 405)
-      {
-        // If we get a Method Not Allowed response, retry with a GET Request
-        g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOBODY, 0);
-
-        g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_FILETIME, 1);
-        g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_XFERINFOFUNCTION, transfer_abort_callback);
-        g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOPROGRESS, 0);
-
-        curl_slist *list = NULL;
-        list = g_curlInterface.slist_append(list, "Range: bytes=0-1"); /* try to only request 1 byte */
-        g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_HTTPHEADER, list);
-
-        result = PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__);
-        g_curlInterface.slist_free_all(list);
-
-        if (result == CURLE_WRITE_ERROR || result == CURLE_OK)
-        {
-          g_curlInterface.easy_release(&m_state->m_easyHandle, NULL);
-          return true;
-        }
-
-        if (result == CURLE_HTTP_RETURNED_ERROR)
-        {
-          if (g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &code) == CURLE_OK && code != 404 )
-            CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: HTTP returned error {}", __FUNCTION__,
-                      url.GetRedacted(), code);
-        }
-      }
-      else
-        CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: HTTP returned error {}", __FUNCTION__,
-                  url.GetRedacted(), code);
-    }
   }
   else if (result != CURLE_REMOTE_FILE_NOT_FOUND && result != CURLE_FTP_COULDNT_RETR_FILE)
   {
@@ -1484,6 +1508,9 @@ int64_t CCurlFile::Seek(int64_t iFilePosition, int iWhence)
   if(m_state->Seek(nextPos))
     return nextPos;
 
+  // Disconnect() resets the size, keep it for the end of file check and to restore it on failure
+  const int64_t fileSize = m_state->m_fileSize;
+
   if (m_multisession)
   {
     if (!m_oldState)
@@ -1513,18 +1540,58 @@ int64_t CCurlFile::Seek(int64_t iFilePosition, int iWhence)
   else
     m_state->Disconnect();
 
-  // re-setup common curl options
-  SetCommonOptions(m_state);
+  long response = Reconnect(nextPos);
 
-  /* caller might have changed some headers (needed for daap)*/
-  //! @todo daap is gone. is this needed for something else?
-  SetRequestHeaders(m_state);
+  // A server that limits the number of connections per file rejects the reconnect with an HTTP
+  // error, possibly until it has released the connection closed above
+  if (response >= 400 && (fileSize == 0 || nextPos < fileSize))
+  {
+    // m_url can be a redirect target whose query holds a signature
+    const std::string logUrl = CURL::GetRedacted(CURL(m_url).GetWithoutOptions());
 
-  m_state->m_filePos = nextPos;
-  m_state->m_sendRange = true;
-  m_state->m_bRetry = m_allowRetry;
+    if (m_multisession)
+    {
+      CLog::Log(LOGWARNING,
+                "CCurlFile::{} - <{}> Reconnect for seek failed with {}, disabling multi session",
+                __FUNCTION__, logUrl, response);
+      if (m_oldState)
+      {
+        delete m_state;
+        m_state = m_oldState;
+        m_oldState = nullptr;
+      }
+      m_multisession = false;
+      return Seek(nextPos, SEEK_SET);
+    }
 
-  long response = m_state->Connect(m_bufferSize);
+    const int maxRetries =
+        std::min(CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_curlretries, 3);
+    for (int retry = 0; retry < maxRetries && response == 403; ++retry)
+    {
+      const auto delay = 500ms * (1 << retry);
+      CLog::Log(LOGWARNING,
+                "CCurlFile::{} - <{}> Reconnect for seek failed with {}, retry in {} ms",
+                __FUNCTION__, logUrl, response, delay.count());
+      m_state->Disconnect();
+      KODI::TIME::Sleep(delay);
+      response = Reconnect(nextPos);
+    }
+
+    // 0: a retry failed before the server responded
+    if (response >= 400 || response == 0)
+    {
+      CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Seek to {} failed with {}", __FUNCTION__, logUrl,
+                nextPos, response);
+      // Leave the state disconnected: FillBuffer() must not reconnect at position 0, and the
+      // next Seek() must not match the current position
+      m_state->Disconnect();
+      m_state->m_fileSize = fileSize;
+      m_state->m_bLastError = false;
+      m_state->m_filePos = -1;
+      return -1;
+    }
+  }
+
   if(response < 0 && (m_state->m_fileSize == 0 || m_state->m_fileSize != m_state->m_filePos))
   {
     if(m_multisession)
@@ -1549,6 +1616,22 @@ int64_t CCurlFile::Seek(int64_t iFilePosition, int iWhence)
   SetCorrectHeaders(m_state);
 
   return m_state->m_filePos;
+}
+
+long CCurlFile::Reconnect(int64_t pos)
+{
+  // re-setup common curl options
+  SetCommonOptions(m_state);
+
+  /* caller might have changed some headers (needed for daap)*/
+  //! @todo daap is gone. is this needed for something else?
+  SetRequestHeaders(m_state);
+
+  m_state->m_filePos = pos;
+  m_state->m_sendRange = true;
+  m_state->m_bRetry = m_allowRetry;
+
+  return m_state->Connect(m_bufferSize);
 }
 
 int64_t CCurlFile::GetLength()
@@ -1581,13 +1664,17 @@ int CCurlFile::Stat(const CURL& url, struct __stat64* buffer)
 
   CURL url2(url);
   ParseAndCorrectUrl(url2);
+  const bool isHttp = url2.IsProtocol("http") || url2.IsProtocol("https");
 
   assert(m_state->m_easyHandle == NULL);
   g_curlInterface.easy_acquire(url2.GetProtocol().c_str(),
                               url2.GetHostName().c_str(),
                               &m_state->m_easyHandle, NULL);
 
-  SetCommonOptions(m_state);
+  // Fail-on-error closes the connection after an error status. Keep it for FTP so an HTTP
+  // proxy error does not read as success, and for custom requests such as PROPFIND, whose
+  // error body would stay on the pooled connection.
+  SetCommonOptions(m_state, !isHttp || !m_customrequest.empty());
   SetRequestHeaders(m_state);
   g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_TIMEOUT, CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_curlconnecttimeout);
   g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOBODY, 1);
@@ -1604,44 +1691,47 @@ int CCurlFile::Stat(const CURL& url, struct __stat64* buffer)
 
   CURLcode result = PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__);
 
-  if(result == CURLE_HTTP_RETURNED_ERROR)
-  {
-    long code;
-    if(g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &code) == CURLE_OK && code == 404 )
-    {
-      g_curlInterface.easy_release(&m_state->m_easyHandle, NULL);
-      errno = ENOENT;
-      return -1;
-    }
-  }
+  long responseCode = 0;
+  g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &responseCode);
+  bool httpStatus = isHttp || result == CURLE_HTTP_RETURNED_ERROR;
 
-  if(result == CURLE_GOT_NOTHING
-  || result == CURLE_HTTP_RETURNED_ERROR
-  || result == CURLE_RECV_ERROR /* some silly shoutcast servers */ )
-  {
-    /* some http servers and shoutcast servers don't give us any data on a head request */
-    /* request normal and just bail out via progress meter callback after we received data */
-    /* somehow curl doesn't reset CURLOPT_NOBODY properly so reset everything */
-    SetCommonOptions(m_state);
-    SetRequestHeaders(m_state);
-    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_TIMEOUT, CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_curlconnecttimeout);
-    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_FILETIME, 1);
-#if LIBCURL_VERSION_NUM >= 0x072000 // 0.7.32
-    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_XFERINFOFUNCTION, transfer_abort_callback);
-#else
-    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_PROGRESSFUNCTION, transfer_abort_callback);
-#endif
-    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_NOPROGRESS, 0);
-
-    result = PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__);
-  }
-
-  if( result != CURLE_ABORTED_BY_CALLBACK && result != CURLE_OK )
+  if (httpStatus && responseCode == 404)
   {
     g_curlInterface.easy_release(&m_state->m_easyHandle, NULL);
     errno = ENOENT;
-    CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: {}({})", __FUNCTION__, url.GetRedacted(),
-              g_curlInterface.easy_strerror(result), result);
+    return -1;
+  }
+
+  if (result == CURLE_GOT_NOTHING || (httpStatus && responseCode >= 400) ||
+      result == CURLE_RECV_ERROR /* some silly shoutcast servers */)
+  {
+    /* some http servers and shoutcast servers don't give us any data on a head request */
+    /* request normal and just bail out via the write callback after we received data */
+    /* somehow curl doesn't reset CURLOPT_NOBODY properly so reset everything */
+    SetCommonOptions(m_state, !isHttp || !m_customrequest.empty());
+    SetRequestHeaders(m_state);
+    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_TIMEOUT, CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_curlconnecttimeout);
+    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_FILETIME, 1);
+    // Not the progress meter, which also counts the body of a 401 that curl answers with
+    // credentials
+    g_curlInterface.easy_setopt(m_state->m_easyHandle, CURLOPT_WRITEDATA, NULL);
+
+    result = PerformWithTransientRetries(m_state->m_easyHandle, url, __FUNCTION__);
+
+    g_curlInterface.easy_getinfo(m_state->m_easyHandle, CURLINFO_RESPONSE_CODE, &responseCode);
+    httpStatus = isHttp || result == CURLE_HTTP_RETURNED_ERROR;
+  }
+
+  if ((httpStatus && responseCode >= 400) || (result != CURLE_WRITE_ERROR && result != CURLE_OK))
+  {
+    g_curlInterface.easy_release(&m_state->m_easyHandle, NULL);
+    errno = ENOENT;
+    if (httpStatus && responseCode >= 400)
+      CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: HTTP returned error {}", __FUNCTION__,
+                url.GetRedacted(), responseCode);
+    else
+      CLog::Log(LOGERROR, "CCurlFile::{} - <{}> Failed: {}({})", __FUNCTION__, url.GetRedacted(),
+                g_curlInterface.easy_strerror(result), result);
     return -1;
   }
 

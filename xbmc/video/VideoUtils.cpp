@@ -15,9 +15,12 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "Util.h"
+#include "cores/playercorefactory/PlayerCoreFactory.h"
 #include "filesystem/Directory.h"
 #include "filesystem/File.h"
 #include "filesystem/StackDirectory.h"
+#include "filesystem/VideoDatabaseDirectory.h"
+#include "filesystem/VideoDatabaseDirectory/QueryParams.h"
 #include "media/MediaType.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayListFileItemClassify.h"
@@ -371,6 +374,25 @@ bool IsPlotHidden(const CVideoInfoTag& tag)
   }
 }
 
+namespace
+{
+bool IsSupported(const CFileItem& item, const char* property)
+{
+  return !item.HasProperty(property) || item.GetProperty(property).asBoolean();
+}
+} // unnamed namespace
+
+bool CanMarkWatched(const CFileItem& item, bool watched)
+{
+  return IsSupported(item, watched ? ITEM::PROPERTY::SUPPORTS_MARK_WATCHED
+                                   : ITEM::PROPERTY::SUPPORTS_MARK_UNWATCHED);
+}
+
+bool CanResetResumePoint(const CFileItem& item)
+{
+  return IsSupported(item, ITEM::PROPERTY::SUPPORTS_RESET_RESUME_POINT);
+}
+
 void SetEpisodeCounts(CFileItem& item, int total, int watched)
 {
   item.SetProperty(ITEM::PROPERTY::TOTAL_EPISODES, total);
@@ -613,6 +635,53 @@ std::shared_ptr<CFileItem> LoadVideoFilesFolderInfo(const CFileItem& folder)
   return loadedItem;
 }
 
+std::shared_ptr<CFileItem> UpdateMediaId(const std::shared_ptr<CFileItem>& item,
+                                         int oldDbId,
+                                         int oldShowId /* = -1 */)
+{
+  if (!IsVideoDb(*item) || !item->HasVideoInfoTag())
+    return item;
+
+  const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+  // the path of a season holds the id of its show and its number
+  const bool isSeason{tag.GetMediaType() == MEDIA::TYPE::SEASON};
+  const int oldId{isSeason ? oldShowId : oldDbId};
+  const int newId{isSeason ? tag.m_iIdShow : tag.m_iDbId};
+  if (oldId <= 0 || newId <= 0 || newId == oldId)
+    return item;
+
+  const auto idOf{[type = tag.GetMediaType()](const std::string& path) -> long
+                  {
+                    XFILE::VIDEODATABASEDIRECTORY::CQueryParams params;
+                    XFILE::CVideoDatabaseDirectory::GetQueryParams(path, params);
+                    if (type == MEDIA::TYPE::MOVIE)
+                      return params.GetMovieId();
+                    if (type == MEDIA::TYPE::TV_SHOW || type == MEDIA::TYPE::SEASON)
+                      return params.GetTvShowId();
+                    if (type == MEDIA::TYPE::EPISODE)
+                      return params.GetEpisodeId();
+                    if (type == MEDIA::TYPE::MUSIC_VIDEO)
+                      return params.GetMVideoId();
+                    return -1;
+                  }};
+
+  // the id's segment is the first whose path carries it, and may carry the file's extension
+  CURL url{item->GetPath()};
+  std::vector<std::string> segments{StringUtils::Split(url.GetFileName(), '/')};
+  std::string path{url.GetWithoutFilename()};
+  for (auto& segment : segments)
+  {
+    path += segment + "/";
+    if (idOf(path) != oldId)
+      continue;
+
+    segment.replace(0, segment.find_first_not_of("0123456789"), std::to_string(newId));
+    url.SetFileName(StringUtils::Join(segments, "/"));
+    return std::make_shared<CFileItem>(*item, url.Get());
+  }
+  return item;
+}
+
 std::string NormaliseEditionName(const std::string& name)
 {
   std::string apostropheless{name};
@@ -671,6 +740,33 @@ bool CanSaveDiscPlaylist(const CFileItem& item)
   return (tag->GetMediaType() == MEDIA::TYPE::MOVIE ||
           tag->GetMediaType() == MEDIA::TYPE::EPISODE) &&
          tag->m_iDbId > 0 && tag->m_iFileId > 0;
+}
+
+void DropStreamDetailsForDiscMenu(CFileItem& item)
+{
+  if (!item.HasVideoInfoTag())
+    return;
+
+  // Those from before their source was stored are LEGACY, so CVideoInfoTag::HasNFOStreamDetails()
+  // is true for them too
+  CStreamDetails& details{item.GetVideoInfoTag()->m_streamDetails};
+  if (details.GetSources() != CStreamDetail::NFO)
+    details.Reset();
+}
+
+bool IsDiscMenuPlayable(const CFileItem& item, const std::string& player)
+{
+  const CPlayerCoreFactory& players{CServiceBroker::GetPlayerCoreFactory()};
+  std::string menuPlayer{player};
+  if (menuPlayer.empty())
+  {
+    // The rules that choose the player can go by the path and the stream details
+    CFileItem menuItem{item};
+    menuItem.SetDynPath(URIUtils::GetBlurayMenuPath(item.GetDynPath()));
+    DropStreamDetailsForDiscMenu(menuItem);
+    menuPlayer = players.GetDefaultPlayer(menuItem);
+  }
+  return !players.IsExternalPlayer(menuPlayer) && !players.IsRemotePlayer(menuPlayer);
 }
 
 int SaveDiscPlaylistToLibrary(const CFileItem& item, CVideoDatabase& db)

@@ -52,6 +52,7 @@ bool CAudioSinkAE::Create(const DVDAudioFrame &audioframe, AVCodecID codec, bool
 
   // if passthrough isset do something else
   std::unique_lock lock(m_critSection);
+  m_drc = 0;
   unsigned int options = needresampler && !audioframe.passthrough ? AESTREAM_FORCE_RESAMPLE : 0;
   options |= AESTREAM_PAUSED;
 
@@ -64,6 +65,7 @@ bool CAudioSinkAE::Create(const DVDAudioFrame &audioframe, AVCodecID codec, bool
   if (!m_pAudioStream)
     return false;
 
+  m_bPaused = true;
   m_dataFormat = audioframe.format.m_dataFormat;
   m_sampleRate = audioframe.format.m_sampleRate;
   m_iBitsPerSample = audioframe.bits_per_sample;
@@ -85,6 +87,7 @@ void CAudioSinkAE::Destroy(bool finish)
   }
 
   m_pAudioStream = NULL;
+  m_drc = 0;
   m_sampleRate = 0;
   m_iBitsPerSample = 0;
   m_bPassthrough = false;
@@ -170,7 +173,10 @@ void CAudioSinkAE::Drain()
 {
   std::unique_lock lock(m_critSection);
   if (m_pAudioStream)
+  {
     m_pAudioStream->Drain(true);
+    m_bPaused = false;
+  }
 }
 
 void CAudioSinkAE::SetVolume(float volume)
@@ -183,15 +189,21 @@ void CAudioSinkAE::SetVolume(float volume)
 void CAudioSinkAE::SetDynamicRangeCompression(long drc)
 {
   std::unique_lock lock(m_critSection);
-  if (m_pAudioStream)
+  if (m_pAudioStream && drc != m_drc)
+  {
     m_pAudioStream->SetAmplification(powf(10.0f, (float)drc / 2000.0f));
+    m_drc = drc;
+  }
 }
 
 void CAudioSinkAE::Pause()
 {
   std::unique_lock lock(m_critSection);
   if (m_pAudioStream)
+  {
     m_pAudioStream->Pause();
+    m_bPaused = true;
+  }
   CLog::Log(LOGDEBUG,"CDVDAudio::Pause - pausing audio stream");
   m_playingPts = DVD_NOPTS_VALUE;
 }
@@ -200,7 +212,10 @@ void CAudioSinkAE::Hold()
 {
   std::unique_lock lock(m_critSection);
   if (m_pAudioStream)
+  {
     m_pAudioStream->Hold();
+    m_bPaused = true;
+  }
   m_playingPts = DVD_NOPTS_VALUE;
 }
 
@@ -208,8 +223,17 @@ void CAudioSinkAE::Resume()
 {
   std::unique_lock lock(m_critSection);
   if (m_pAudioStream)
+  {
     m_pAudioStream->Resume();
+    m_bPaused = false;
+  }
   CLog::Log(LOGDEBUG,"CDVDAudio::Resume - resume audio stream");
+}
+
+bool CAudioSinkAE::IsPaused()
+{
+  std::unique_lock lock(m_critSection);
+  return m_pAudioStream && m_bPaused;
 }
 
 double CAudioSinkAE::GetDelay()
@@ -300,6 +324,7 @@ double CAudioSinkAE::GetMaxDelay()
 
 double CAudioSinkAE::GetPlayingPts()
 {
+  std::unique_lock lock(m_critSection);
   if (m_playingPts == DVD_NOPTS_VALUE)
     return 0.0;
 

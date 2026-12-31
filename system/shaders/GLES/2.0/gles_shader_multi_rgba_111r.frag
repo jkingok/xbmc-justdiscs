@@ -11,8 +11,13 @@
 precision mediump float;
 uniform sampler2D m_samp0;
 uniform sampler2D m_samp1;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+varying highp vec4 m_cord0;
+varying highp vec4 m_cord1;
+#else
 varying vec4 m_cord0;
 varying vec4 m_cord1;
+#endif
 uniform float m_sdrPeak;
 
 void main()
@@ -25,7 +30,5 @@ void main()
   gl_FragColor.rgb += 16.0 / 255.0;
 #endif
 
-#if defined(KODI_TRANSFER_PQ)
   gl_FragColor.rgb *= m_sdrPeak;
-#endif
 }

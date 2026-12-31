@@ -159,12 +159,19 @@ void CDRMAtomic::DrmAtomicCommit(int fb_id, int flags, bool rendered, bool video
   }
   else
   {
+    if (rendered || videoLayer)
+      m_lastFlipNonBlocking.store((flags & DRM_MODE_ATOMIC_NONBLOCK) != 0,
+                                  std::memory_order_relaxed);
+
     // Sync the property cache with values the kernel accepted.
     // This must happen after a successful commit so that
     // GetPropertyValue() returns current state (e.g. CRTC_ID=0
     // after Disable()). Without this, stale cached values cause
     // incorrect plane cleanup on subsequent video playback.
     m_req->CacheProperties();
+
+    if (rendered)
+      m_flipFailed = false;
 
     if (m_atomicRequestQueue.size() > 1)
       m_atomicRequestQueue.pop_front();
@@ -189,7 +196,11 @@ void CDRMAtomic::FlipPage(struct gbm_bo* bo, bool rendered, bool videoLayer, boo
 
   if (rendered)
   {
-    drm_fb = CDRMUtils::DrmFbGetFromBo(bo);
+    m_flipFailed = true; // cleared once the commit succeeds
+
+    // Alpha is only needed over a video plane, elsewhere it exposes the CRTC background
+    CDRMPlane* outputPlane = m_gui_plane ? m_gui_plane : m_video_plane;
+    drm_fb = CDRMUtils::DrmFbGetFromBo(bo, videoLayer ? nullptr : outputPlane);
     if (!drm_fb)
     {
       CLog::LogF(LOGERROR, "Failed to get a new FBO");

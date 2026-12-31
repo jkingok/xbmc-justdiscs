@@ -99,6 +99,16 @@ bool IsAutoPlayNextItem(const std::string& content);
   */
 bool IsPlotHidden(const CVideoInfoTag& tag);
 
+/*! \brief Whether the user may mark \p item watched or, with \p watched false, unwatched.
+  \param item [in] the item to check
+  \param watched [in] the watched state to change to
+  */
+bool CanMarkWatched(const CFileItem& item, bool watched);
+
+/*! \brief Whether the user may reset the resume point of \p item.
+  */
+bool CanResetResumePoint(const CFileItem& item);
+
 /*!
  \brief Set the episode count properties of a show or season item.
  \param item The show or season
@@ -173,6 +183,17 @@ ResumeInformation GetItemResumeInformation(const CFileItem& item);
 std::shared_ptr<CFileItem> LoadVideoFilesFolderInfo(const CFileItem& folder);
 
 /*!
+ \brief A refresh adds a library item again with a new id, which its videodb:// path holds
+ \param item the refreshed item
+ \param oldDbId the item's id before the refresh
+ \param oldShowId the id of a season's show before the refresh
+ \return a copy of the item under the path of its new id, or the item if its path keeps no id
+ */
+std::shared_ptr<CFileItem> UpdateMediaId(const std::shared_ptr<CFileItem>& item,
+                                         int oldDbId,
+                                         int oldShowId = -1);
+
+/*!
  \brief Reduce an edition name to its lower case words, so that two can be compared regardless of
  the punctuation and separators a filesystem allows (ex. "Director's Cut" vs "Directors.Cut").
  Apostrophes are dropped and every other punctuation character becomes a word separator. Non-ascii
@@ -202,6 +223,20 @@ std::string FindEditionInName(const std::string& name, const std::vector<std::st
  \return True if a chosen playlist can be saved
  */
 bool CanSaveDiscPlaylist(const CFileItem& item);
+
+/*!
+ \brief Drop the stream details of an item that plays its disc's menu, unless they are from an nfo.
+ Another playlist than the stored one can be played from the menu, so they are read when playback
+ ends.
+ */
+void DropStreamDetailsForDiscMenu(CFileItem& item);
+
+/*!
+ \brief Whether Kodi plays the menu of an item's disc itself. An external or remote player can't
+ open it.
+ \param player [in] The player the item is played with, or empty for its default one
+ */
+bool IsDiscMenuPlayable(const CFileItem& item, const std::string& player);
 
 /*!
  \brief Point the library record of a movie or episode at the disc playlist the item now has,

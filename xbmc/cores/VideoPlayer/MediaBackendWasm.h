@@ -77,10 +77,19 @@ public:
                            AudioPath audioPath,
                            double duration) = 0;
   virtual void Close() = 0;
+  //! Whether ChangeVideo() can go from one stream to the other in the open source.
+  virtual bool CanChangeVideo(const CDVDStreamInfo& from, const CDVDStreamInfo& to) const
+  {
+    return false;
+  }
+  //! Continues the video track with another stream, after the packets appended so far.
+  virtual bool ChangeVideo(const CDVDStreamInfo& video) { return false; }
   virtual std::string VideoCodecName() const = 0;
   virtual std::string AudioCodecName() const = 0;
   //! Whether the backend confirmed hardware video decoding.
   virtual bool IsHardwareVideoDecoder() const { return false; }
+  //! Whether the open Dolby Vision stream plays as such, not as its base layer.
+  virtual bool PlaysDolbyVision() const { return false; }
   //! How far ahead of the playback position audio can be appended.
   virtual double MaxAudioAhead() const = 0;
 

@@ -128,7 +128,10 @@ void CBaseRenderer::CalcDestRect(float offsetX,
   // calculate the correct output frame ratio (using the users pixel ratio setting
   // and the output pixel ratio setting)
 
-  float outputFrameRatio = inputFrameRatio / CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo().fPixelRatio;
+  RESOLUTION_INFO adjusted;
+  const float pixelRatio =
+      CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo(adjusted).fPixelRatio;
+  float outputFrameRatio = inputFrameRatio / pixelRatio;
 
   bool isRotated = false;
   if (m_renderOrientation == 90 ||
@@ -354,7 +357,9 @@ void CBaseRenderer::ManageRenderArea()
 CRect CBaseRenderer::ApplyContentGeometry(float& contentRatio)
 {
   CRect renderWindow = m_viewRect;
-  const float pixelRatio = CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo().fPixelRatio;
+  RESOLUTION_INFO adjusted;
+  const float pixelRatio =
+      CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo(adjusted).fPixelRatio;
 
   const CApplicationContentGeometry::RenderInputs inputs{
       CServiceBroker::GetAppComponents()
@@ -368,7 +373,7 @@ CRect CBaseRenderer::ApplyContentGeometry(float& contentRatio)
   {
     const KODI::VIDEO::GEOMETRY::RenderGeometry& effective = inputs.geometry;
 
-    if (KODI::VIDEO::GEOMETRY::DescribesFrame(effective, m_sourceRect))
+    if (CanCropSource() && KODI::VIDEO::GEOMETRY::DescribesFrame(effective, m_sourceRect))
     {
       const KODI::VIDEO::GEOMETRY::ContentCut cut{
           KODI::VIDEO::GEOMETRY::CutToContent(effective, m_frameContentRect, m_sourceRect)};
@@ -391,7 +396,8 @@ CRect CBaseRenderer::ApplyContentGeometry(float& contentRatio)
     {
       const KODI::VIDEO::GEOMETRY::ContentCut cut{
           KODI::VIDEO::GEOMETRY::CutToContent(inputs.geometry, m_frameContentRect, m_sourceRect)};
-      source = cut.source;
+      if (CanCropSource())
+        source = cut.source;
       pictureAspect = cut.aspect;
     }
 
@@ -407,9 +413,14 @@ CRect CBaseRenderer::ApplyContentGeometry(float& contentRatio)
     // pixel ratio over its own ratio
     const bool rotated = m_renderOrientation == 90 || m_renderOrientation == 270;
     const float turned = pixelRatio * pixelRatio;
-    if (const std::optional<float> filled = KODI::VIDEO::GEOMETRY::StretchToFill(
-            rotated ? turned / pictureAspect : pictureAspect,
-            window.Width() / window.Height() * pixelRatio, limit))
+    const auto fill = [&](float aspect)
+    {
+      return KODI::VIDEO::GEOMETRY::StretchToFill(
+          rotated ? turned / aspect : aspect, window.Width() / window.Height() * pixelRatio, limit);
+    };
+    // Without a cut the whole frame is stretched, so it has to stay within the limit too.
+    const std::optional<float> filled{fill(pictureAspect)};
+    if (filled && (CanCropSource() || fill(contentRatio)))
     {
       m_sourceRect = source;
       contentRatio = rotated ? turned / *filled : *filled;

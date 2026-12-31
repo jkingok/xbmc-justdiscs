@@ -43,6 +43,7 @@ struct SPlayerState
   {
     timestamp = 0;
     time = 0;
+    timeInFile = 0;
     startTime = 0;
     timeMin = 0;
     timeMax = 0;
@@ -74,6 +75,8 @@ struct SPlayerState
   double time_offset;       // difference between time and pts
 
   double time;              // current playback time
+  // current playback time, EDL cuts included
+  double timeInFile;
   double timeMax;
   double timeMin;
   time_t startTime;
@@ -113,6 +116,7 @@ struct SPlayerState
 class CDVDInputStream;
 
 class CDVDDemux;
+class CDemuxStream;
 class CDemuxStreamVideo;
 class CDemuxStreamAudio;
 class CStreamInfo;
@@ -245,6 +249,12 @@ public:
 
   int TypeIndexOf(StreamType type, int source, int64_t demuxerId, int id) const;
   int CountTypeOfSource(StreamType type, StreamSource source) const;
+  /*!
+   * \brief Whether the streams of \p type from \p source are \p streams, compared by id
+   */
+  bool Matches(StreamType type,
+               StreamSource source,
+               const std::vector<CDemuxStream*>& streams) const;
   int CountType(StreamType type) const;
   SelectionStream& Get(StreamType type, int index);
   const SelectionStream& Get(StreamType type, int index) const;
@@ -451,6 +461,7 @@ protected:
   virtual void CreatePlayers();
   void DestroyPlayers();
 
+  virtual void Prepare();
   //! \brief Why presentation is suspended. While any is held, audio, video and the clock pause.
   enum class SuspendReason : unsigned
   {
@@ -471,8 +482,6 @@ protected:
   bool IsPresentationSuspended(SuspendReason reason) const;
   //! \brief Pause a stream player just opened if presentation is suspended, or start it.
   void SendPresentationState(IDVDStreamPlayer& player);
-
-  void Prepare();
   void ForgetSubtitleSelection();
   bool ShouldDeferSync(bool ready, std::chrono::steady_clock::time_point now);
   bool ShouldWaitForSync(std::chrono::steady_clock::time_point now);
@@ -489,6 +498,12 @@ protected:
   */
   void AdaptForcedSubtitles();
   bool CloseStream(CCurrentStream& current, bool bWaitForBuffers);
+
+  /** @brief Close the audio and video stream players before their shared resources are released. */
+  virtual void CloseStreamPlayers(bool waitForBuffers);
+
+  /** @brief Called before changing the selected audio or video stream. */
+  virtual void OnStreamChange() {}
 
   bool CheckIsCurrent(const CCurrentStream& current, CDemuxStream* stream, DemuxPacket* pkg);
   bool IsReplayedPacket(CDemuxStream* stream, DemuxPacket* packet);
@@ -543,9 +558,20 @@ protected:
   double GetQueueTime();
   CacheInfo GetCachingTimes();
 
-  void FlushBuffers(double pts, bool accurate, bool sync);
+  void FlushBuffers(double pts,
+                    bool accurate,
+                    bool sync,
+                    std::optional<double> seekPts = std::nullopt);
+  void SeekBuffers(double pts, bool accurate, bool sync);
 
-  void HandleMessages();
+  /** @brief Reset the audio/video players, optionally seeking to a target in DVD_TIME_BASE units. */
+  virtual void FlushStreamPlayers(bool sync, std::optional<double> seekPts);
+
+  /** @brief Seek the demuxer in milliseconds, allowing backends to request decoding preroll. */
+  virtual bool SeekDemuxer(double time, bool backwards, double* startpts);
+
+  /** @brief Process queued player commands, including commands enqueued by their handlers. */
+  virtual void HandleMessages();
   void HandlePlaySpeed();
   bool IsInMenuInternal() const;
   void SynchronizeDemuxer();
@@ -589,6 +615,13 @@ protected:
   void UpdateContentState();
 
   void UpdateFileItemStreamDetails(CFileItem& item, UpdateStreamDetails update);
+  /*!
+   * \brief Turns the closing \p item into what is saved for it, for a disc played through its menu
+   * the main title played.
+   * \return false for a Blu-ray closed in its menu before a title played, as no settings belong to
+   * what it would have played
+   */
+  bool UpdateClosingItem(CFileItem& item, bool& closed);
   void SaveInputStreamState();
   int GetPreviousChapter();
   std::optional<std::chrono::milliseconds> GetChapterPosMs(int chapterIdx = -1) const;
@@ -737,10 +770,12 @@ protected:
       iDVDStillTime = std::chrono::milliseconds::zero();
       iDVDStillStartTime = {};
       syncClock = false;
+      seekFlushed = false;
     }
 
     int state;                // current dvdstate
     bool syncClock;
+    bool seekFlushed; // players were flushed for a jump by the disc program
     std::chrono::milliseconds
         iDVDStillTime; // total time in ticks we should display the still before continuing
     std::chrono::time_point<std::chrono::steady_clock>

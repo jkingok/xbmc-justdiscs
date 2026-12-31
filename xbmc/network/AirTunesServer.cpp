@@ -160,8 +160,7 @@ void CAirTunesServer::RefreshCoverArt(const char *outputFilename/* = NULL*/)
   if (!pipeName.empty())
   {
     // UpdateInfo overwrites the mime type, and an empty url clears the previous thumbnail.
-    CFileItem* item = new CFileItem();
-    item->SetPath(pipeName);
+    CFileItem* item = new CFileItem(pipeName, "");
     item->SetMimeType("audio/x-xbmc-pcm");
     item->SetArt(KODI::ART::TYPE::THUMB, CFile::Exists(coverArtFile) ? coverArtFile : "");
 
@@ -401,8 +400,7 @@ void* CAirTunesServer::AudioOutputFunctions::audio_init(void *cls, int bits, int
 
   CServiceBroker::GetAppMessenger()->SendMsg(TMSG_MEDIA_STOP);
 
-  CFileItem *item = new CFileItem();
-  item->SetPath(pipe->GetName());
+  CFileItem* item = new CFileItem(pipe->GetName(), "");
   item->SetMimeType("audio/x-xbmc-pcm");
   m_streamStarted = true;
   m_sampleRate = samplerate;
@@ -552,7 +550,7 @@ void  CAirTunesServer::AudioOutputFunctions::audio_destroy(void *cls, void *sess
   if (!CAirPlayServer::IsPlaying())
 #endif
   {
-    CServiceBroker::GetAppMessenger()->SendMsg(TMSG_MEDIA_STOP);
+    CServiceBroker::GetAppMessenger()->SendMsg(TMSG_MEDIA_STOP, -1, 1);
     CLog::Log(LOGDEBUG, "AIRTUNES: AirPlay not running - stopping player");
   }
 
@@ -561,7 +559,12 @@ void  CAirTunesServer::AudioOutputFunctions::audio_destroy(void *cls, void *sess
   // no need to browse for dacp services while we don't receive
   // any airtunes streams...
   CZeroconfBrowser::GetInstance()->RemoveServiceType(ZEROCONF_DACP_SERVICE);
+#if defined(HAS_ZEROCONF) && defined(HAS_FILESYSTEM_SMB) && !defined(TARGET_WINDOWS)
+  // ...but keep the browser running: it also finds the SMB servers of smb://
+  // (CNetworkServices::Start)
+#else
   CZeroconfBrowser::GetInstance()->Stop();
+#endif
   CAirTunesServer::EnableActionProcessing(false);
 }
 
@@ -601,12 +604,11 @@ bool CAirTunesServer::StartServer(int port, bool nonlocal, bool usePassword, con
 {
   bool success = false;
   std::string pw = password;
-  CNetworkInterface *net = CServiceBroker::GetNetwork().GetFirstConnectedInterface();
   StopServer(true);
 
-  if (net)
+  if (CServiceBroker::GetNetwork().IsConnected())
   {
-    m_macAddress = net->GetMacAddress();
+    m_macAddress = CServiceBroker::GetNetwork().GetMacAddress();
     StringUtils::Replace(m_macAddress, ":","");
     while (m_macAddress.size() < 12)
     {
@@ -737,7 +739,7 @@ bool CAirTunesServer::Initialize(const std::string &password)
 
   if (m_pRaop)
   {
-    char macAdr[6];
+    char macAdr[6] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05};
     unsigned short port = (unsigned short)m_port;
 
     raop_set_log_level(m_pRaop, RAOP_LOG_WARNING);
@@ -748,12 +750,7 @@ bool CAirTunesServer::Initialize(const std::string &password)
 
     raop_set_log_callback(m_pRaop, shairplay_log, NULL);
 
-    CNetworkInterface* net = CServiceBroker::GetNetwork().GetFirstConnectedInterface();
-
-    if (net)
-    {
-      net->GetMacAddressRaw(macAdr);
-    }
+    CServiceBroker::GetNetwork().GetMacAddressRaw(macAdr);
 
     ret = raop_start(m_pRaop, &port, macAdr, 6, password.c_str()) >= 0;
   }

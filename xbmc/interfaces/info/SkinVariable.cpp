@@ -11,12 +11,14 @@
 #include "GUIInfoManager.h"
 #include "ServiceBroker.h"
 #include "guilib/GUIComponent.h"
-#include "utils/XBMCTinyXML.h"
+
+#include <tinyxml2.h>
 
 using namespace INFO;
 using namespace KODI;
 
-const CSkinVariableString* CSkinVariable::CreateFromXML(const TiXmlElement& node, int context)
+const CSkinVariableString* CSkinVariable::CreateFromXML(const tinyxml2::XMLElement& node,
+                                                        int context)
 {
   const char* name = node.Attribute("name");
   if (name)
@@ -24,7 +26,7 @@ const CSkinVariableString* CSkinVariable::CreateFromXML(const TiXmlElement& node
     CSkinVariableString* tmp = new CSkinVariableString;
     tmp->m_name = name;
     tmp->m_context = context;
-    const TiXmlElement* valuenode = node.FirstChildElement("value");
+    const tinyxml2::XMLElement* valuenode = node.FirstChildElement("value");
     while (valuenode)
     {
       CSkinVariableString::ConditionLabelPair pair;
@@ -32,7 +34,7 @@ const CSkinVariableString* CSkinVariable::CreateFromXML(const TiXmlElement& node
       if (condition)
         pair.m_condition = CServiceBroker::GetGUI()->GetInfoManager().Register(condition, context);
 
-      auto label = valuenode->FirstChild() ? valuenode->FirstChild()->ValueStr() : "";
+      std::string label = valuenode->FirstChild() ? valuenode->FirstChild()->Value() : "";
       pair.m_label = GUILIB::GUIINFO::CGUIInfoLabel(label);
       tmp->m_conditionLabelPairs.push_back(pair);
       if (!pair.m_condition)
@@ -70,12 +72,10 @@ std::string CSkinVariableString::GetValue(int contextWindow,
     int context = m_context == INFO::DEFAULT_CONTEXT ? contextWindow : m_context;
     if (!it.m_condition || it.m_condition->Get(context, item))
     {
-      if (item)
-        return it.m_label.GetItemLabel(item, preferImage);
-      else
-      {
-        return it.m_label.GetLabel(context, preferImage);
-      }
+      // Evaluated on a copy: a label writes its caches while it is read, and
+      // this variable may be read by several threads at once.
+      const KODI::GUILIB::GUIINFO::CGUIInfoLabel label{it.m_label};
+      return item ? label.GetItemLabel(item, preferImage) : label.GetLabel(context, preferImage);
     }
   }
   return "";

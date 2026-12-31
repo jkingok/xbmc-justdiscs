@@ -17,9 +17,15 @@
 #include "addons/addoninfo/AddonType.h"
 #include "cores/VideoSettings.h"
 #include "filesystem/Directory.h"
+#ifdef HAVE_LIBBLURAY
+#include "filesystem/DiscDirectoryHelper.h"
+#endif
 #include "filesystem/File.h"
 #include "filesystem/MultiPathDirectory.h"
 #include "filesystem/SpecialProtocol.h"
+#ifdef HAVE_LIBBLURAY
+#include "filesystem/bluray/StreamParser.h"
+#endif
 #include "imagefiles/ImageFileURL.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/MediaSourceSettings.h"
@@ -381,6 +387,74 @@ TEST_F(TestVideoDatabase, AStreamLanguageIsStoredAsItsWholeTag)
   EXPECT_EQ("en-AU", stored.m_streamDetails.GetVideoLanguage(1).ToString());
   EXPECT_EQ("pt-BR", stored.m_streamDetails.GetAudioLanguage(1).ToString());
   EXPECT_EQ("zh-Hant", stored.m_streamDetails.GetSubtitleLanguage(1).ToString());
+}
+
+#ifdef HAVE_LIBBLURAY
+TEST_F(TestVideoDatabase, ADiscsSecondHdrTypeIsStored)
+{
+  // A Blu-ray playlist's Dolby Vision stream with HDR10+, as CStreamParser reports it
+  XFILE::PlaylistInformation playlist;
+  VideoStreamInfo video;
+  video.valid = true;
+  video.codecName = "hevc";
+  video.hdrType = StreamHdrType::HDR_TYPE_DOLBYVISION;
+  video.hdrTypeAlt = StreamHdrType::HDR_TYPE_HDR10PLUS;
+  playlist.videoStreams.emplace_back(video);
+  CStreamDetails details;
+  XFILE::CStreamParser::SetStreamDetails(playlist, details);
+
+  const int idFile = m_db.AddFile("/videos/disc/BDMV/index.bdmv");
+  ASSERT_GT(idFile, 0);
+  ASSERT_TRUE(m_db.SetStreamDetailsForFileId(details, idFile));
+
+  CVideoInfoTag stored;
+  stored.m_iFileId = idFile;
+  ASSERT_TRUE(m_db.GetStreamDetails(stored));
+  ASSERT_EQ(stored.m_streamDetails.GetVideoStreamCount(), 2);
+  EXPECT_EQ(stored.m_streamDetails.GetVideoHdrType(1), "dolbyvision");
+  EXPECT_EQ(stored.m_streamDetails.GetVideoHdrType(2), "hdr10plus");
+}
+#endif
+
+TEST_F(TestVideoDatabase, AnEpisodeWithTwoVideoStreamsIsMappedOnce)
+{
+  // Two episodes whose files each have two video streams, as a Dolby Vision stream with HDR10+ is
+  // stored (see ADiscsSecondHdrTypeIsStored). Episode 2's first stream has no duration, as an nfo
+  // can leave a stream without.
+  const int idShow{AddTvShow("/tv/Show/")};
+  ASSERT_GT(idShow, 0);
+  const auto fileOf{[](int episode)
+                    { return StringUtils::Format("/tv/Show/S01E{:02}.mkv", episode); }};
+  for (const int episode : {1, 2})
+  {
+    ASSERT_GT(AddEpisode(idShow, fileOf(episode), episode), 0);
+    CStreamDetails details;
+    for (const char* hdrType : {"dolbyvision", "hdr10plus"})
+    {
+      auto video{std::make_unique<CStreamDetailVideo>()};
+      video->m_iDuration = 1400 + episode;
+      video->m_strHdrType = hdrType;
+      details.AddStream(video.get());
+      video.release();
+    }
+    if (episode == 2)
+      details.SetVideoDuration(1, 0);
+    const int idFile{m_db.GetFileId(CFileItem(fileOf(episode), false))};
+    ASSERT_GT(idFile, 0);
+    ASSERT_TRUE(m_db.SetStreamDetailsForFileId(details, idFile));
+  }
+
+  // Each once, in its place and with its duration, which a stream without one does not hide
+  EpisodeFileMap fileMap;
+  ASSERT_TRUE(m_db.GetEpisodeMap(idShow, fileMap));
+  EXPECT_EQ(fileMap.size(), 2u);
+  for (const int episode : {1, 2})
+  {
+    const auto [first, last]{fileMap.equal_range(fileOf(episode))};
+    ASSERT_EQ(std::distance(first, last), 1) << "episode " << episode;
+    EXPECT_EQ(first->second.index, episode);
+    EXPECT_EQ(first->second.duration, static_cast<unsigned int>(1400 + episode));
+  }
 }
 
 TEST_F(TestVideoDatabase, AStoredViewModeSinceRemovedReadsAsNormal)
@@ -815,6 +889,30 @@ TEST_F(TestVideoDatabase, AnEpisodeListedIsItsIdUnderItsSeasonAndItsShowSeasonAn
   EXPECT_EQ(show + "1/" + episode, everywhere[0]->GetPath());
 }
 
+TEST_F(TestVideoDatabase, SavingAnEpisodeLoadedWithoutItsUniqueIdsKeepsThem)
+{
+  const int idShow{AddTvShow("/shows/Show/")};
+  ASSERT_GT(idShow, 0);
+  CVideoInfoTag tag{Tag("/shows/Show/Show S01E01.mkv")};
+  tag.m_iSeason = 1;
+  tag.m_iEpisode = 1;
+  tag.SetUniqueID("100", "tmdb", true);
+  tag.SetUniqueID("tt1", "imdb");
+  const int idEpisode{m_db.SetDetailsForEpisode(tag, KODI::ART::Artwork{}, idShow)};
+  ASSERT_GT(idEpisode, 0);
+
+  // Loaded as for a listing, which the thumb extractor saves back
+  CVideoInfoTag listed;
+  ASSERT_TRUE(m_db.GetEpisodeInfo("", listed, idEpisode, VideoDbDetailsNone));
+  ASSERT_EQ(1u, listed.GetUniqueIDs().size());
+  ASSERT_GT(m_db.SetDetailsForEpisode(listed, KODI::ART::Artwork{}, idShow, idEpisode), 0);
+
+  CVideoInfoTag stored;
+  ASSERT_TRUE(m_db.GetEpisodeInfo("", stored, idEpisode));
+  EXPECT_EQ("tt1", stored.GetUniqueID("imdb"));
+  EXPECT_EQ("100", stored.GetUniqueID());
+}
+
 TEST_F(TestVideoDatabase, ATvShowListedIsAFolderWithItsEpisodeCounts)
 {
   const int idShow{AddTvShow("/shows/Show/")};
@@ -903,6 +1001,27 @@ TEST_F(TestVideoDatabase, AMusicVideoListedIsItsIdAndAnArtistsListIsTitledWithTh
   ASSERT_TRUE(m_db.GetMusicVideosByWhere(url.ToString(), CDatabase::Filter(), byArtist));
   ASSERT_EQ(1, byArtist.Size());
   EXPECT_EQ("Singer", byArtist.GetProperty(KODI::ITEM::PROPERTY::CUSTOM_TITLE).asString());
+}
+
+TEST_F(TestVideoDatabase, AMusicVideoAlbumListingIsNotDuplicatedWhenRepeated)
+{
+  CVideoInfoTag tag{Tag("/musicvideos/Song.mkv")};
+  tag.m_strAlbum = "Album";
+  tag.m_artist = {"Singer"};
+  const int idVideo{m_db.SetDetailsForMusicVideo(tag, KODI::ART::Artwork{})};
+  ASSERT_GT(idVideo, 0);
+
+  CFileItemList items;
+  ASSERT_TRUE(
+      m_db.GetMusicVideoAlbumsNav("videodb://musicvideos/albums/", items, CDatabase::Filter()));
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ("videodb://musicvideos/albums/" + std::to_string(idVideo) + "/", items[0]->GetPath());
+  EXPECT_EQ("Album", items[0]->GetLabel());
+  EXPECT_TRUE(items[0]->IsFolder());
+
+  ASSERT_TRUE(
+      m_db.GetMusicVideoAlbumsNav("videodb://musicvideos/albums/", items, CDatabase::Filter()));
+  EXPECT_EQ(1, items.Size());
 }
 
 TEST_F(TestVideoDatabase, AnItemOfABrowseListingIsOfTheKindBrowsedBy)
@@ -1301,6 +1420,102 @@ TEST_F(TestVideoDatabase, DeleteMovieRemovesTheAssetsOfADeletedMovie)
 
   ASSERT_TRUE(m_db.DeleteMovie(idMovie, DeleteMovieCascadeAction::ALL_ASSETS));
   EXPECT_EQ(-1, m_db.GetMovieId(version));
+}
+
+// Removing an item from the library offers to delete what it plays from, but not what others do too
+TEST_F(TestVideoDatabase, APathIsInUseUntilTheLastItemPlayingFromItIsRemoved)
+{
+  const auto playlist{[](const std::string& disc, int number)
+                      { return URIUtils::GetBlurayPlaylistPath(disc, number); }};
+  const std::string image{"/movies/Films.iso"};
+  const std::string index{"/movies/Disc/BDMV/index.bdmv"};
+  const std::string dvd{"/movies/Dvd/VIDEO_TS/VIDEO_TS.IFO"};
+  const std::string second{"/movies/Second/BDMV/index.bdmv"};
+  const std::string dav{"davs://nas/Film/BDMV/index.bdmv|verifypeer=false"};
+  const std::string stack{"stack://" + playlist(index, 800) + " , " + playlist(second, 800)};
+  const std::string imageStack{"stack://" + image + " , /movies/Other.iso"};
+  // With a date, which is read from the file otherwise, also from one on a server
+  const auto add{[this](const std::string& file)
+                 {
+                   CVideoInfoTag tag{Tag(file)};
+                   tag.m_dateAdded = CDateTime::GetCurrentDateTime();
+                   return m_db.SetDetailsForMovie(tag, KODI::ART::Artwork{});
+                 }};
+  struct Case
+  {
+    std::string path;
+    std::string movie;
+    std::string other;
+  };
+  for (const auto& [path, movie, other] : {
+           Case{image, playlist(image, 800), playlist(image, 801)},
+           Case{image, image, playlist(image, 801)},
+           Case{image, playlist(image, 800), imageStack},
+           Case{"/movies/Disc/", playlist(index, 800), playlist(index, 801)},
+           Case{"/movies/Disc/", index, playlist(index, 800)},
+           Case{"/movies/Second/", playlist(second, 801), stack},
+           Case{stack, stack, playlist(second, 801)},
+           // The folder of a disc can hold more than the disc
+           Case{"/movies/Dvd/", dvd, "/movies/Dvd/Film.mkv"},
+           Case{"/movies/Dvd/", dvd, "/movies/Dvd/VIDEO_TS/VTS_01_1.VOB"},
+           Case{"/movies/Dvd/", dvd,
+                "stack://zip://%2fmovies%2fDvd%2fA%20cd1.zip/A cd1.avi , "
+                "zip://%2fmovies%2fDvd%2fA%20cd2.zip/A cd2.avi"},
+           // One copied without its VIDEO_TS folder, whose folder comes without a slash
+           Case{"/movies/Flat", "/movies/Flat/VIDEO_TS.IFO", "/movies/Flat/Film.mkv"},
+           // The options stay at the end of each path
+           Case{"davs://nas/Film/|verifypeer=false", playlist(dav, 800), playlist(dav, 801)},
+           Case{"davs://nas/Film/|verifypeer=false", dav, "davs://nas/Film/A.mkv|verifypeer=false"},
+           Case{"/movies/Dvd/", dvd, playlist("/movies/Dvd/Extras/Disc.iso", 1)},
+       })
+  {
+    SCOPED_TRACE(movie + " and " + other);
+    const int idMovie{add(movie)};
+    const int idOther{add(other)};
+    ASSERT_NE(idMovie, idOther);
+    ASSERT_TRUE(m_db.DeleteMovie(idMovie));
+    EXPECT_TRUE(m_db.IsPathInUse(path));
+    ASSERT_TRUE(m_db.DeleteMovie(idOther));
+    EXPECT_FALSE(m_db.IsPathInUse(path));
+  }
+
+  // Neither a folder nor a file beside it, nor a stack of others
+  ASSERT_GT(AddMovie("/movies/Dvd 2/Film.mkv"), 0);
+  ASSERT_GT(AddMovie("stack:///movies/Dvd 2/Part 1.mkv , /movies/Dvd 2/Part 2.mkv"), 0);
+  EXPECT_FALSE(m_db.IsPathInUse("/movies/Dvd/"));
+  EXPECT_FALSE(m_db.IsPathInUse("/movies/Dvd"));
+  EXPECT_FALSE(m_db.IsPathInUse("/movies/Dvd 2/Other.mkv"));
+}
+
+TEST_F(TestVideoDatabase, AFileIsInUseByItsOtherEpisodesAndMusicVideos)
+{
+  const std::string file{"/videos/S01E01E02.mkv"};
+  const int idShow{AddTvShow("/videos/")};
+  CVideoInfoTag first{Tag(file)};
+  CVideoInfoTag second{Tag(file)};
+  const int idFirst{m_db.AddNewEpisode(idShow, first)};
+  const int idSecond{m_db.AddNewEpisode(idShow, second)};
+  ASSERT_NE(idFirst, idSecond);
+
+  ASSERT_TRUE(m_db.DeleteItem(VideoDbContentType::EPISODES, idFirst));
+  EXPECT_TRUE(m_db.IsPathInUse(file));
+
+  // Added only now, as the other episode has to count by itself above
+  CVideoInfoTag musicVideo{Tag(file)};
+  const int idMusicVideo{m_db.SetDetailsForMusicVideo(musicVideo, KODI::ART::Artwork{})};
+  ASSERT_GT(idMusicVideo, 0);
+  ASSERT_TRUE(m_db.DeleteItem(VideoDbContentType::EPISODES, idSecond));
+  EXPECT_TRUE(m_db.IsPathInUse(file));
+  ASSERT_TRUE(m_db.DeleteItem(VideoDbContentType::MUSICVIDEOS, idMusicVideo));
+  EXPECT_FALSE(m_db.IsPathInUse(file));
+}
+
+// What can't be told isn't offered for deletion
+TEST_F(TestVideoDatabase, APathIsInUseWhereTheLibraryCannotBeRead)
+{
+  CVideoDatabase closed;
+  EXPECT_TRUE(closed.IsPathInUse("/movies/Film.mkv"));
+  EXPECT_TRUE(closed.IsPathInUse("/movies/Film/"));
 }
 
 // The clean finds the source of a movie through its parent path, which must follow the default
@@ -2609,6 +2824,32 @@ TEST_F(TestVideoDatabase, AddingAnotherMoviesFileAsAVersionBringsThatMovie)
   EXPECT_FALSE(m_db.CanAddVideoAsset(withVersions.movieFileId));
 }
 
+// A movie's folder in the file view stands for its default version, also with versions flattened
+TEST_F(TestVideoDatabase, TheItemOfAMoviesPathIsItsDefaultVersion)
+{
+  CVideoInfoTag details;
+  details.m_strTitle = "Movie";
+  details.m_strFileNameAndPath = "/movies/Movie (2010)/Movie (2010).mkv";
+  details.m_basePath = "/movies/Movie (2010)/";
+  details.m_parentPathID = m_db.AddPath("/movies/");
+  const int idMovie{m_db.SetDetailsForMovie(details, KODI::ART::Artwork{})};
+  ASSERT_GT(idMovie, 0);
+  const std::string version{"/movies/Movie (2010)/Movie (2010) Extended Edition.mkv"};
+  const int idVersion{AddAsset(idMovie, version)};
+  ASSERT_GT(idVersion, 0);
+  ASSERT_TRUE(m_db.SetDefaultVideoVersion(VideoDbContentType::MOVIES, idMovie, idVersion));
+  const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
+  const bool flatten{settings->GetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS)};
+
+  settings->SetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS, true);
+  CFileItemList items;
+  m_db.GetItemsForPath("movies", "/movies/", items);
+  settings->SetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS, flatten);
+
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ(version, items[0]->GetVideoInfoTag()->m_strFileNameAndPath);
+}
+
 // Choosing a disc playlist adds the asset inside a transaction of the dialog's own
 TEST_F(TestVideoDatabase, AddingAnotherMoviesFileAsAVersionKeepsTheCallersTransaction)
 {
@@ -2618,6 +2859,7 @@ TEST_F(TestVideoDatabase, AddingAnotherMoviesFileAsAVersionKeepsTheCallersTransa
 
   m_db.BeginTransaction();
   CFileItem other{"/movies/Other.mkv", false};
+  CVideoInfoTag* tag{other.GetVideoInfoTag()};
   const bool added{m_db.AddVideoAsset(VideoDbContentType::MOVIES, idTarget,
                                       VIDEO_VERSION_ID_DEFAULT, VideoAssetType::VERSION, other)};
   const bool stillOpen{m_db.InTransaction()};
@@ -2626,6 +2868,51 @@ TEST_F(TestVideoDatabase, AddingAnotherMoviesFileAsAVersionKeepsTheCallersTransa
   ASSERT_TRUE(added);
   EXPECT_TRUE(stillOpen);
   EXPECT_EQ(idTarget, m_db.GetVideoVersionInfo("/movies/Other.mkv").m_idMedia);
+  // The file is given back as that of any version added is
+  EXPECT_EQ(m_db.GetVideoVersionInfo("/movies/Other.mkv").m_idFile, tag->m_iFileId);
+}
+
+// The version gets the art and stream details it is added with, as any other does, and keeps what
+// it had as a movie where it is given none. The movie is left as it was if they can't be stored.
+TEST_F(TestVideoDatabase, AddingAnotherMoviesFileAsAVersionStoresItsArtAndStreamDetails)
+{
+  const int idTarget{AddMovie("/movies/Target.mkv")};
+  ASSERT_GT(idTarget, 0);
+  CVideoInfoTag movie{Tag("/movies/Other.mkv")};
+  const int idOther{m_db.SetDetailsForMovie(
+      movie,
+      {{"poster", "old-poster.jpg"}, {"fanart", "old-fanart.jpg"}, {"thumb", "old-thumb.jpg"}})};
+  ASSERT_GT(idOther, 0);
+  const int idFile{m_db.GetFileIdByMovie(idOther)};
+  CFileItem other{"/movies/Other.mkv", false};
+  other.SetArt(KODI::ART::Artwork{{"poster", "new-poster.jpg"}, {"thumb", ""}});
+  auto* const video{new CStreamDetailVideo()};
+  video->m_iWidth = 1920;
+  video->m_iHeight = 1080;
+  other.GetVideoInfoTag()->m_streamDetails.AddStream(video); // takes ownership
+  const auto add{[&]
+                 {
+                   return m_db.AddVideoAsset(VideoDbContentType::MOVIES, idTarget,
+                                             VIDEO_VERSION_ID_DEFAULT, VideoAssetType::VERSION,
+                                             other);
+                 }};
+
+  ASSERT_TRUE(m_db.ExecuteQuery("CREATE TRIGGER no_streams BEFORE INSERT ON streamdetails "
+                                "BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+  EXPECT_FALSE(add());
+  EXPECT_FALSE(m_db.InTransaction());
+  EXPECT_EQ(idOther, m_db.GetVideoVersionInfo("/movies/Other.mkv").m_idMedia);
+  EXPECT_EQ("old-poster.jpg", m_db.GetArtForItem(idOther, KODI::MEDIA::TYPE::MOVIE, "poster"));
+  ASSERT_TRUE(m_db.ExecuteQuery("DROP TRIGGER no_streams"));
+
+  ASSERT_TRUE(add());
+  EXPECT_EQ(idTarget, m_db.GetVideoVersionInfo("/movies/Other.mkv").m_idMedia);
+  EXPECT_EQ(1920, m_db.GetSingleValueInt("SELECT iVideoWidth FROM streamdetails WHERE idFile = " +
+                                         std::to_string(idFile)));
+  using enum KODI::MEDIA::TYPE;
+  EXPECT_EQ("new-poster.jpg", m_db.GetArtForItem(idFile, VIDEO_VERSION, "poster"));
+  EXPECT_EQ("old-fanart.jpg", m_db.GetArtForItem(idFile, VIDEO_VERSION, "fanart"));
+  EXPECT_EQ("old-thumb.jpg", m_db.GetArtForItem(idFile, VIDEO_VERSION, "thumb"));
 }
 
 TEST_F(TestVideoDatabase, RevertingAPlaylistMovesItsMovieToTheDisc)
@@ -3075,6 +3362,107 @@ TEST_F(TestVideoDatabase, SetFileForMediaRepointsAnExtra)
   KODI::ART::Artwork art;
   EXPECT_TRUE(m_db.GetArtForItem(newFile, KODI::MEDIA::TYPE::VIDEO_VERSION, art));
   EXPECT_EQ(art["thumb"], "thumb.jpg");
+}
+
+TEST_F(TestVideoDatabase, SetFileForMediaKeepsTheStreamDetailsOfThePlayedPlaylist)
+{
+  const auto storeVideo{[this](int idFile, int duration)
+                        {
+                          CStreamDetails streams;
+                          auto* video{new CStreamDetailVideo()};
+                          video->m_iDuration = duration;
+                          streams.AddStream(video);
+                          return m_db.SetStreamDetailsForFileId(streams, idFile);
+                        }};
+  const std::string disc{"/movies/Film/Film.iso"};
+  const int idMovie{AddMovie(URIUtils::GetBlurayPlaylistPath(disc, 0))};
+  ASSERT_GT(idMovie, 0);
+  const int oldFile{m_db.GetFileIdByMovie(idMovie)};
+  ASSERT_TRUE(storeVideo(oldFile, 600));
+  const std::string played{URIUtils::GetBlurayPlaylistPath(disc, 2)};
+  const int playedFile{m_db.AddFile(played)};
+  ASSERT_TRUE(storeVideo(playedFile, 900));
+
+  m_db.BeginTransaction();
+  const int movedFile{m_db.SetFileForMedia(played, VideoDbContentType::MOVIES, idMovie,
+                                           CVideoDatabase::FileRecord{.m_idFile = oldFile})};
+  m_db.CommitTransaction();
+
+  ASSERT_EQ(playedFile, movedFile);
+  EXPECT_EQ(1, Rows("streamdetails", "idFile", playedFile));
+  CStreamDetails kept;
+  ASSERT_TRUE(m_db.GetStreamDetails(played, kept));
+  EXPECT_EQ(900, kept.GetVideoDuration());
+}
+
+TEST_F(TestVideoDatabase, SetFileForMediaKeepsTheSettingsOfThePlayedPlaylist)
+{
+  const std::string disc{"/movies/Film/Film.iso"};
+  const int idMovie{AddMovie(URIUtils::GetBlurayPlaylistPath(disc, 0))};
+  ASSERT_GT(idMovie, 0);
+  const int oldFile{m_db.GetFileIdByMovie(idMovie)};
+  CVideoSettings settings;
+  settings.m_ViewMode = ViewModeStretchToFill;
+  m_db.SetVideoSettings(oldFile, settings);
+
+  // Playback stores the settings of the playlist played before the movie moves to it
+  const std::string played{URIUtils::GetBlurayPlaylistPath(disc, 2)};
+  const int playedFile{m_db.AddFile(played)};
+  settings.m_ViewMode = ViewModeStretch16x9;
+  m_db.SetVideoSettings(playedFile, settings);
+
+  m_db.BeginTransaction();
+  const int movedFile{m_db.SetFileForMedia(played, VideoDbContentType::MOVIES, idMovie,
+                                           CVideoDatabase::FileRecord{.m_idFile = oldFile})};
+  // A file without settings takes them
+  const int nextFile{m_db.SetFileForMedia(URIUtils::GetBlurayPlaylistPath(disc, 3),
+                                          VideoDbContentType::MOVIES, idMovie,
+                                          CVideoDatabase::FileRecord{.m_idFile = movedFile})};
+  m_db.CommitTransaction();
+
+  ASSERT_EQ(playedFile, movedFile);
+  ASSERT_GT(nextFile, 0);
+  EXPECT_EQ(nextFile, m_db.GetFileIdByMovie(idMovie));
+  EXPECT_EQ(0, Rows("settings", "idFile", oldFile));
+  CVideoSettings kept;
+  ASSERT_TRUE(m_db.GetVideoSettings(nextFile, kept));
+  EXPECT_EQ(ViewModeStretch16x9, kept.m_ViewMode);
+}
+
+// The other episode of a multi-episode file keeps the file, and its settings
+TEST_F(TestVideoDatabase, SetFileForMediaLeavesTheSettingsOfAFileStillInUse)
+{
+  const int idShow{AddTvShow("/tv/Show/")};
+  ASSERT_GT(idShow, 0);
+  const std::string disc{"/tv/Show/Show S01E01E02.iso"};
+  int idEpisode{-1};
+  for (const int episode : {1, 2})
+  {
+    CVideoInfoTag tag{Tag(disc)};
+    tag.m_iSeason = 1;
+    tag.m_iEpisode = episode;
+    idEpisode = m_db.AddNewEpisode(idShow, tag);
+    ASSERT_GT(m_db.SetDetailsForEpisode(tag, KODI::ART::Artwork{}, idShow, idEpisode), 0);
+  }
+  const int sharedFile{m_db.AddFile(disc)};
+  CVideoSettings settings;
+  settings.m_ViewMode = ViewModeStretchToFill;
+  m_db.SetVideoSettings(sharedFile, settings);
+
+  const std::string played{URIUtils::GetBlurayPlaylistPath(disc, 2)};
+  const int playedFile{m_db.AddFile(played)};
+  settings.m_ViewMode = ViewModeStretch16x9;
+  m_db.SetVideoSettings(playedFile, settings);
+
+  m_db.BeginTransaction();
+  const int newFile{m_db.SetFileForMedia(played, VideoDbContentType::EPISODES, idEpisode,
+                                         CVideoDatabase::FileRecord{.m_idFile = sharedFile})};
+  m_db.CommitTransaction();
+
+  ASSERT_EQ(playedFile, newFile);
+  CVideoSettings kept;
+  ASSERT_TRUE(m_db.GetVideoSettings(sharedFile, kept));
+  EXPECT_EQ(ViewModeStretchToFill, kept.m_ViewMode);
 }
 
 // The search's path for an extra ends in its file id, so the extra is played from its file

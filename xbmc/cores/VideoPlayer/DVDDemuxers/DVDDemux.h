@@ -14,6 +14,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -261,6 +262,12 @@ public:
    * Seek, time in msec calculated from stream start
    */
   virtual bool SeekTime(double time, bool backwards = false, double* startpts = nullptr) = 0;
+
+  // False where SeekTime() can't succeed at all
+  virtual bool CanSeek() { return true; }
+
+  // Actual landing timestamp in DVD_TIME_BASE units, if known after the last seek.
+  virtual std::optional<double> GetSeekPosition() const { return std::nullopt; }
 
   /*
    * Seek to a specified chapter.

@@ -14,6 +14,7 @@
 #include "messaging/ApplicationMessenger.h"
 #include "utils/TimeUtils.h"
 
+#include <algorithm>
 #include <cmath>
 #include <mutex>
 
@@ -52,7 +53,7 @@ void CGUIDialogProgressBarHandle::SetProgress(int currentItem, int itemCount)
 CGUIDialogExtendedProgressBar::CGUIDialogExtendedProgressBar(void)
   : CGUIDialog(WINDOW_DIALOG_EXT_PROGRESS, "DialogExtendedProgressBar.xml", DialogModalityType::MODELESS)
 {
-  m_loadType        = LOAD_ON_GUI_INIT;
+  SetLoadType(LOAD_ON_GUI_INIT);
   m_iLastSwitchTime = 0;
   m_iCurrentItem    = 0;
 }
@@ -93,12 +94,31 @@ bool CGUIDialogExtendedProgressBar::OnMessage(CGUIMessage& message)
   return CGUIDialog::OnMessage(message);
 }
 
-void CGUIDialogExtendedProgressBar::Process(unsigned int currentTime, CDirtyRegionList &dirtyregions)
+void CGUIDialogExtendedProgressBar::OnWindowLoaded()
 {
-  if (m_active)
-    UpdateState(currentTime);
+  CGUIDialog::OnWindowLoaded();
 
-  CGUIDialog::Process(currentTime, dirtyregions);
+  // A skin reload closes the dialog; show it again for the handles still in use.
+  std::unique_lock lock(m_critSection);
+  const bool inUse =
+      std::ranges::any_of(m_handles, [](const auto& handle) { return !handle->IsFinished(); });
+  lock.unlock();
+
+  if (inUse)
+    CServiceBroker::GetAppMessenger()->PostMsg(TMSG_GUI_DIALOG_OPEN, GetID());
+}
+
+void CGUIDialogExtendedProgressBar::DoProcess(unsigned int currentTime,
+                                              CDirtyRegionList& dirtyregions)
+{
+  // ahead of the dirty check, so a finished handle is seen with smartredraw too
+  if (m_active)
+  {
+    UpdateState(currentTime);
+    MarkDirtyRegion(DIRTY_STATE_CHILD);
+  }
+
+  CGUIDialog::DoProcess(currentTime, dirtyregions);
 }
 
 void CGUIDialogExtendedProgressBar::UpdateState(unsigned int currentTime)

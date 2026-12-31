@@ -83,6 +83,9 @@ bool CVideoInfo::IsVisible(const CFileItem& item) const
 
 bool CVideoRemoveResumePoint::IsVisible(const CFileItem& itemIn) const
 {
+  if (!VIDEO::UTILS::CanResetResumePoint(itemIn))
+    return false;
+
   CFileItem item(itemIn.GetItemToPlay());
   if (item.IsDeleted()) // e.g. trashed pvr recording
     return false;
@@ -100,6 +103,9 @@ bool CVideoRemoveResumePoint::Execute(const std::shared_ptr<CFileItem>& item) co
 bool CVideoMarkWatched::IsVisible(const CFileItem& item) const
 {
   if (item.IsDeleted()) // e.g. trashed pvr recording
+    return false;
+
+  if (!VIDEO::UTILS::CanMarkWatched(item, true))
     return false;
 
   if (item.IsFolder() && item.IsPlugin()) // we cannot manage plugin folder's watched state
@@ -141,6 +147,9 @@ bool CVideoMarkWatched::Execute(const std::shared_ptr<CFileItem>& item) const
 bool CVideoMarkUnWatched::IsVisible(const CFileItem& item) const
 {
   if (item.IsDeleted()) // e.g. trashed pvr recording
+    return false;
+
+  if (!VIDEO::UTILS::CanMarkWatched(item, false))
     return false;
 
   if (item.IsFolder() && item.IsPlugin()) // we cannot manage plugin folder's watched state
@@ -245,18 +254,11 @@ void SetPathAndPlay(const std::shared_ptr<CFileItem>& item, PlayMode mode)
   else
   {
     const auto itemCopy{std::make_shared<CFileItem>(*item)};
-    if (VIDEO::IsVideoDb(*itemCopy))
+    if (VIDEO::IsVideoDb(*itemCopy) && itemCopy->IsFolder() && itemCopy->HasVideoInfoTag() &&
+        itemCopy->GetVideoInfoTag()->IsDefaultVideoVersion())
     {
-      if (!itemCopy->IsFolder())
-      {
-        itemCopy->SetProperty(ITEM::PROPERTY::ORIGINAL_LISTITEM_URL, item->GetPath());
-        itemCopy->SetPath(item->GetVideoInfoTag()->m_strFileNameAndPath);
-      }
-      else if (itemCopy->HasVideoInfoTag() && itemCopy->GetVideoInfoTag()->IsDefaultVideoVersion())
-      {
-        //! @todo get rid of "videos with versions as folder" hack!
-        itemCopy->SetFolder(false);
-      }
+      //! @todo get rid of "videos with versions as folder" hack!
+      itemCopy->SetFolder(false);
     }
 
     KODI::VIDEO::GUILIB::CVideoPlayActionProcessor proc{itemCopy};

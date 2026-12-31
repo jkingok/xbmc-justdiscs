@@ -87,7 +87,11 @@ public:
   float GetDisplayLatency() const;
   bool IsFullScreenRoot() const;
   void ToggleFullScreen();
-  void SetFullScreenVideo(bool bOnOff);
+  /*!
+   * \brief Enter or leave full screen video, switching the video resolution if needed
+   * \param abortEvent see SetVideoResolution()
+   */
+  void SetFullScreenVideo(bool bOnOff, CEvent* abortEvent = nullptr);
   bool IsFullScreenVideo() const;
   bool IsValidResolution(RESOLUTION res);
   /*!
@@ -101,6 +105,11 @@ public:
   RESOLUTION GetVideoResolution() const;
   const RESOLUTION_INFO GetResInfo() const;
   const RESOLUTION_INFO GetResInfo(RESOLUTION res) const;
+  /*! \brief Same as GetResInfo(), without copying the current resolution when nothing in it needs
+   adjusting. The refresh rate may leave out the FPS override: use GetFPS() for the rate in force.
+   \param adjusted holds the adjusted copy when one is needed
+   */
+  const RESOLUTION_INFO& GetResInfo(RESOLUTION_INFO& adjusted) const;
   void SetResInfo(RESOLUTION res, const RESOLUTION_INFO& info);
 
   void Flip(bool rendered, bool videoLayer);

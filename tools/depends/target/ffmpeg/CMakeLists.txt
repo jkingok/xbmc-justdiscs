@@ -109,7 +109,17 @@ elseif(CORE_SYSTEM_NAME STREQUAL osx)
                           --disable-securetransport
               )
 elseif(CORE_SYSTEM_NAME STREQUAL wasm)
-  list(APPEND ffmpeg_conf --target-os=none)
+  list(APPEND ffmpeg_conf --target-os=none
+                          --disable-filters
+                          --enable-filter=aresample,atempo,bwdif,hflip,scale,transpose,vflip
+                          --disable-encoders
+                          --enable-encoder=flac,mjpeg,png
+                          --disable-muxers
+                          --enable-muxer=mp4
+              )
+  if(ENABLE_LIBOPUS)
+    list(APPEND ffmpeg_conf --enable-encoder=libopus)
+  endif()
   set(CONFIGARCH --arch=wasm --cpu=wasm32)
 endif()
 
@@ -151,11 +161,12 @@ message(STATUS "FFMPEG_CONF: ${ffmpeg_conf}")
 
 set(MAKE_COMMAND $(MAKE))
 if(CMAKE_GENERATOR STREQUAL Ninja)
-  set(MAKE_COMMAND make)
+  find_program(FFMPEG_MAKE NAMES gmake make REQUIRED)
+  set(MAKE_COMMAND ${FFMPEG_MAKE})
   include(ProcessorCount)
   ProcessorCount(N)
   if(NOT N EQUAL 0)
-    set(MAKE_COMMAND make -j${N})
+    set(MAKE_JOBS -j${N})
   endif()
 endif()
 
@@ -170,10 +181,11 @@ include(ExternalProject)
 externalproject_add(ffmpeg
                     SOURCE_DIR ${CMAKE_SOURCE_DIR}
                     ${sourceplugin_patch}
-                    CONFIGURE_COMMAND ${env_vars} <SOURCE_DIR>/configure
+                    CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env --unset=GCC_TREAT_WARNINGS_AS_ERRORS ${env_vars} <SOURCE_DIR>/configure
                       --prefix=${CMAKE_INSTALL_PREFIX}
                       ${ffmpeg_conf}
-                    BUILD_COMMAND ${MAKE_COMMAND})
+                    BUILD_COMMAND ${MAKE_COMMAND} ${MAKE_JOBS}
+                    INSTALL_COMMAND ${MAKE_COMMAND} install)
 
 install(CODE "Message(Done)")
 

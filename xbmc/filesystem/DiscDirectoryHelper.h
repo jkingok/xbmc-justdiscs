@@ -121,6 +121,11 @@ struct PlaylistInformation
   std::chrono::milliseconds duration{0ms};
   std::vector<unsigned int> clips;
   std::map<unsigned int, std::chrono::milliseconds> clipDuration;
+
+  //! How many of the clips start at the timestamp the one before ended at, as clips cut from the
+  //! same content do when played in its order
+  unsigned int continuousJoins{0};
+
   std::vector<std::chrono::milliseconds> chapters;
   std::vector<VideoStreamInfo> videoStreams;
   std::vector<AudioStreamInfo> audioStreams;
@@ -134,12 +139,17 @@ struct PlaylistInformation
   //! Whether the playlist carries a Dolby Vision enhancement layer
   bool hasDolbyVision{false};
 
+  //! The packet identifiers of the audio and subtitle streams the playlist presents, which tell
+  //! apart streams alike in language and coding (eg. a commentary and the main mix)
+  std::set<unsigned int> presentedStreams;
+
   void clear()
   {
     playlist = 0;
     duration = 0ms;
     clips.clear();
     clipDuration.clear();
+    continuousJoins = 0;
     chapters.clear();
     videoStreams.clear();
     audioStreams.clear();
@@ -147,6 +157,7 @@ struct PlaylistInformation
     languages.clear();
     hasSecondaryVideo = false;
     hasDolbyVision = false;
+    presentedStreams.clear();
   }
 };
 
@@ -385,7 +396,7 @@ public:
    * \brief Either shows simple menu to select playlist, chooses main feature (movie/episode) playlists or returns if disc menu will be used later.
    * \param item FileItem containing details of desired movie/episode.
    * \param playback Determines if the simple dialog should be shown or the main title selected (if possible).
-   * \param forPlayback false where the playlist is chosen to be stored, so the disc menu is not offered.
+   * \param forPlayback true to offer the disc menu too. False where the choice is only to be stored, or where an external or remote player would play the menu.
    * \return true if a playlist was selected or if the disc menu will be used later, false if the user cancelled.
    */
   static bool GetOrShowPlaylistSelection(const CFileItem& item,
@@ -472,10 +483,10 @@ private:
   void UseGroupsWithMultiplesMethod(int episodeIndex,
                                     const Episodes& episodesOnDisc,
                                     const PlaylistMap& playlists);
-  void UseSingleEpisodeClipsPlaylistMethod(int episodeIndex,
-                                           const Episodes& episodesOnDisc,
-                                           const ClipMap& clips,
-                                           const PlaylistMap& playlists);
+  void UseSinglePlaylistMethod(int episodeIndex,
+                               const Episodes& episodesOnDisc,
+                               const ClipMap& clips,
+                               const PlaylistMap& playlists);
   void ChooseSingleBestPlaylist(const Episodes& episodesOnDisc);
   void AddIdenticalPlaylists(const PlaylistMap& playlists);
   void FindCandidatePlaylists(const Episodes& episodesOnDisc,

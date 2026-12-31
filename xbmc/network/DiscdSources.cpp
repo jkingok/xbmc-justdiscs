@@ -73,8 +73,8 @@ struct Update
 std::string GetStatus(const CVariant& drive)
 {
   static const std::map<std::string, int, std::less<>> LABELS{
-      {"identifying", 40869}, {"ready", 40870},  {"ripping", 40871},   {"checking", 40872},
-      {"finished", 40873},    {"failed", 40874}, {"rip_failed", 40875}};
+      {"identifying", 49000}, {"ready", 49001},  {"ripping", 49002},   {"checking", 49003},
+      {"finished", 49004},    {"failed", 49005}, {"rip_failed", 49006}};
 
   const auto label{LABELS.find(drive["state"].asString())};
   if (label == LABELS.end())
@@ -91,7 +91,7 @@ std::string GetStatus(const CVariant& drive)
   if (total > 0)
     status += StringUtils::Format(" {}%", (total - left) * 100 / total);
   if (speed > 0 && left > 0)
-    status += ", " + StringUtils::Format(strings.Get(40876), left / speed / 60 + 1);
+    status += ", " + StringUtils::Format(strings.Get(49007), left / speed / 60 + 1);
   return status;
 }
 
@@ -103,7 +103,7 @@ Shares GetShares(const std::string& name, const std::string& path, const CVarian
     shares = {{{name, path}}, {{name, path}}};
     const std::string karaoke{path + "karaoke/"};
     if (XFILE::CDirectory::Exists(karaoke, false))
-      shares.videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(40877),
+      shares.videos.emplace(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(49008),
                             karaoke);
     return shares;
   }

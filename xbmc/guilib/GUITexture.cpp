@@ -19,8 +19,10 @@
 #include "windowing/GraphicContext.h"
 #include "windowing/WinSystem.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 
 CreateGUITextureFunc CGUITexture::m_createGUITextureFunc;
@@ -250,16 +252,16 @@ void CGUITexture::Render(int32_t depthOffset, int32_t overrideDepth)
     color = MIX_ALPHA(m_alpha, color);
   // clang-format on
 
-  color = CServiceBroker::GetWinSystem()->GetGfxContext().MergeColor(color);
+  CGraphicContext& context = CServiceBroker::GetWinSystem()->GetGfxContext();
+  color = context.MergeColor(color);
 
   if (overrideDepth >= 0)
   {
-    m_depth = CServiceBroker::GetWinSystem()->GetGfxContext().GetNormalizedDepth(overrideDepth +
-                                                                                 depthOffset);
+    m_depth = context.GetNormalizedDepth(overrideDepth + depthOffset);
   }
   else
   {
-    m_depth = CServiceBroker::GetWinSystem()->GetGfxContext().GetTransformDepth(depthOffset);
+    m_depth = context.GetTransformDepth(depthOffset);
   }
 
   bool hasAlpha =
@@ -268,17 +270,28 @@ void CGUITexture::Render(int32_t depthOffset, int32_t overrideDepth)
     hasAlpha |= m_diffuse.m_textures[0]->HasAlpha();
 
   // bail if it is not the appropriate render pass
-  RENDER_ORDER renderOrder = CServiceBroker::GetWinSystem()->GetGfxContext().GetRenderOrder();
+  RENDER_ORDER renderOrder = context.GetRenderOrder();
   if (hasAlpha && renderOrder == RENDER_ORDER_FRONT_TO_BACK)
     return;
   if (!hasAlpha && renderOrder == RENDER_ORDER_BACK_TO_FRONT)
     return;
 
+  if (context.HasClipRegion())
+  {
+    // A fixed-size border can extend past the opposite edge of the fitted image.
+    const CRect& border = m_info.border;
+    const CRect bounds(std::min(m_vertex.x1, m_vertex.x2 - border.x2),
+                       std::min(m_vertex.y1, m_vertex.y2 - border.y2),
+                       std::max(m_vertex.x2, m_vertex.x1 + border.x1),
+                       std::max(m_vertex.y2, m_vertex.y1 + border.y1));
+    if (!bounds.Intersects(context.GetClipRegion()))
+      return;
+  }
+
   // see if we need to clip the image
   if (m_vertex.Width() > m_width || m_vertex.Height() > m_height)
   {
-    if (!CServiceBroker::GetWinSystem()->GetGfxContext().SetClipRegion(m_posX, m_posY, m_width,
-                                                                       m_height))
+    if (!context.SetClipRegion(m_posX, m_posY, m_width, m_height))
       return;
   }
 
@@ -298,7 +311,7 @@ void CGUITexture::Render(int32_t depthOffset, int32_t overrideDepth)
   End();
 
   if (m_vertex.Width() > m_width || m_vertex.Height() > m_height)
-    CServiceBroker::GetWinSystem()->GetGfxContext().RestoreClipRegion();
+    context.RestoreClipRegion();
 }
 
 void CGUITexture::UpdateSegments()
@@ -344,7 +357,8 @@ void CGUITexture::UpdateSegments()
                                 {m_vertex.y2, 1, 0}}};
 
   const int orientation = GetOrientation();
-  std::vector<Quad> quads;
+  std::array<Quad, 9> quads;
+  size_t quadCount = 0;
   m_segments.clear();
   const auto add =
       [&](int left, int top, int right, int bottom, float tu1, float tv1, float tu2, float tv2)
@@ -358,7 +372,7 @@ void CGUITexture::UpdateSegments()
               CRect(xs[left].offset, ys[top].offset, xs[right].offset, ys[bottom].offset), texture,
               texture};
     OrientateTexCoords(quad.texture, m_diffuse.size() ? &quad.diffuse : nullptr, orientation);
-    quads.push_back(quad);
+    quads[quadCount++] = quad;
   };
 
   //! @todo The diffuse coloring applies to all vertices, which will
@@ -392,9 +406,9 @@ void CGUITexture::UpdateSegments()
   }
 
   m_segmentsDirty = false;
-  if (quads != m_quads || m_quadsVersion == 0)
+  if (m_quadsVersion == 0 || !std::ranges::equal(std::span{quads.data(), quadCount}, m_quads))
   {
-    m_quads = std::move(quads);
+    m_quads.assign(quads.begin(), quads.begin() + quadCount);
     ++m_quadsVersion;
   }
 }
@@ -488,8 +502,8 @@ bool CGUITexture::AllocResources()
   { // we want to use the large image loader, but we first check for bundled textures
     if (!IsAllocated())
     {
-      CTextureArray texture;
-      texture = CServiceBroker::GetGUI()->GetTextureManager().Load(m_info.filename, true);
+      const CTextureArray& texture =
+          CServiceBroker::GetGUI()->GetTextureManager().Load(m_info.filename, true);
       if (texture.size())
       {
         m_isAllocated = NORMAL;
@@ -532,7 +546,8 @@ bool CGUITexture::AllocResources()
   }
   else if (!IsAllocated())
   {
-    CTextureArray texture = CServiceBroker::GetGUI()->GetTextureManager().Load(m_info.filename);
+    const CTextureArray& texture =
+        CServiceBroker::GetGUI()->GetTextureManager().Load(m_info.filename);
 
     // set allocated to true even if we couldn't load the image to save
     // us hitting the disk every frame

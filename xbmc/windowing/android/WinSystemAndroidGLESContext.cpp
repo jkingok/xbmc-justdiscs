@@ -25,6 +25,8 @@
 
 #include <EGL/eglext.h>
 
+CWinSystemAndroidGLESContext::~CWinSystemAndroidGLESContext() = default;
+
 void CWinSystemAndroidGLESContext::Register()
 {
   KODI::WINDOWING::CWindowSystemFactory::RegisterWindowSystem(CreateWinSystem);
@@ -87,22 +89,23 @@ bool CWinSystemAndroidGLESContext::CreateNewWindow(const std::string& name,
 {
   m_pGLContext.DestroySurface();
 
-  if (!CWinSystemAndroid::CreateNewWindow(name, fullScreen, res))
+  while (CWinSystemAndroid::CreateNewWindow(name, fullScreen, res))
   {
-    return false;
+    if (CreateSurface() && m_pGLContext.BindContext())
+      return true;
+
+    // Drop the window and its surface, so that the next display setup tries again
+    const bool taken = !HasCurrentWindow();
+    m_pGLContext.DestroySurface();
+    DestroyWindow();
+
+    // Before Kodi runs, the activity doesn't wait for it to let go of a window. If it took this one
+    // back meanwhile, go on with its next one.
+    if (!taken)
+      break;
   }
 
-  if (!CreateSurface())
-  {
-    return false;
-  }
-
-  if (!m_pGLContext.BindContext())
-  {
-    return false;
-  }
-
-  return true;
+  return false;
 }
 
 bool CWinSystemAndroidGLESContext::ResizeWindow(int newWidth, int newHeight, int newLeft, int newTop)
@@ -196,16 +199,52 @@ bool CWinSystemAndroidGLESContext::CreateSurface()
 #if EGL_EXT_surface_SMPTE2086_metadata
   if (m_displayMetadata)
   {
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_DISPLAY_PRIMARY_RX_EXT, static_cast<int>(av_q2d(m_displayMetadata->display_primaries[0][0]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_DISPLAY_PRIMARY_RY_EXT, static_cast<int>(av_q2d(m_displayMetadata->display_primaries[0][1]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_DISPLAY_PRIMARY_GX_EXT, static_cast<int>(av_q2d(m_displayMetadata->display_primaries[1][0]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_DISPLAY_PRIMARY_GY_EXT, static_cast<int>(av_q2d(m_displayMetadata->display_primaries[1][1]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_DISPLAY_PRIMARY_BX_EXT, static_cast<int>(av_q2d(m_displayMetadata->display_primaries[2][0]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_DISPLAY_PRIMARY_BY_EXT, static_cast<int>(av_q2d(m_displayMetadata->display_primaries[2][1]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_WHITE_POINT_X_EXT, static_cast<int>(av_q2d(m_displayMetadata->white_point[0]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_WHITE_POINT_Y_EXT, static_cast<int>(av_q2d(m_displayMetadata->white_point[1]) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_MAX_LUMINANCE_EXT, static_cast<int>(av_q2d(m_displayMetadata->max_luminance) * EGL_METADATA_SCALING_EXT + 0.5));
-    m_pGLContext.SurfaceAttrib(EGL_SMPTE2086_MIN_LUMINANCE_EXT, static_cast<int>(av_q2d(m_displayMetadata->min_luminance) * EGL_METADATA_SCALING_EXT + 0.5));
+    if (m_displayMetadata->has_primaries)
+    {
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_DISPLAY_PRIMARY_RX_EXT,
+          static_cast<int>(
+              av_q2d(m_displayMetadata->display_primaries[0][0]) * EGL_METADATA_SCALING_EXT + 0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_DISPLAY_PRIMARY_RY_EXT,
+          static_cast<int>(
+              av_q2d(m_displayMetadata->display_primaries[0][1]) * EGL_METADATA_SCALING_EXT + 0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_DISPLAY_PRIMARY_GX_EXT,
+          static_cast<int>(
+              av_q2d(m_displayMetadata->display_primaries[1][0]) * EGL_METADATA_SCALING_EXT + 0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_DISPLAY_PRIMARY_GY_EXT,
+          static_cast<int>(
+              av_q2d(m_displayMetadata->display_primaries[1][1]) * EGL_METADATA_SCALING_EXT + 0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_DISPLAY_PRIMARY_BX_EXT,
+          static_cast<int>(
+              av_q2d(m_displayMetadata->display_primaries[2][0]) * EGL_METADATA_SCALING_EXT + 0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_DISPLAY_PRIMARY_BY_EXT,
+          static_cast<int>(
+              av_q2d(m_displayMetadata->display_primaries[2][1]) * EGL_METADATA_SCALING_EXT + 0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_WHITE_POINT_X_EXT,
+          static_cast<int>(av_q2d(m_displayMetadata->white_point[0]) * EGL_METADATA_SCALING_EXT +
+                           0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_WHITE_POINT_Y_EXT,
+          static_cast<int>(av_q2d(m_displayMetadata->white_point[1]) * EGL_METADATA_SCALING_EXT +
+                           0.5));
+    }
+    if (m_displayMetadata->has_luminance)
+    {
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_MAX_LUMINANCE_EXT,
+          static_cast<int>(av_q2d(m_displayMetadata->max_luminance) * EGL_METADATA_SCALING_EXT +
+                           0.5));
+      m_pGLContext.SurfaceAttrib(
+          EGL_SMPTE2086_MIN_LUMINANCE_EXT,
+          static_cast<int>(av_q2d(m_displayMetadata->min_luminance) * EGL_METADATA_SCALING_EXT +
+                           0.5));
+    }
   }
   if (m_lightMetadata)
   {
@@ -239,9 +278,14 @@ bool CWinSystemAndroidGLESContext::SetHDR(const VideoPicture* videoPicture)
     HDRColorSpace = isPQ ? EGL_GL_COLORSPACE_BT2020_PQ_EXT : EGL_NONE;
 
     const bool hasDisplayMetadata = isPQ && videoPicture->hasDisplayMetadata;
-    // The metadata is applied at surface creation, so a change in its presence needs a new
-    // surface just like a colourspace change does
-    const bool displayMetadataChanged = static_cast<bool>(m_displayMetadata) != hasDisplayMetadata;
+    bool displayMetadataChanged = static_cast<bool>(m_displayMetadata) != hasDisplayMetadata;
+    if (!displayMetadataChanged && hasDisplayMetadata)
+    {
+      VideoPicture currentPic{};
+      currentPic.hasDisplayMetadata = true;
+      currentPic.displayMetadata = *m_displayMetadata;
+      displayMetadataChanged = !currentPic.CompareDisplayMetadata(*videoPicture, false);
+    }
 
     if (!hasDisplayMetadata)
     {
@@ -260,9 +304,13 @@ bool CWinSystemAndroidGLESContext::SetHDR(const VideoPicture* videoPicture)
             std::make_unique<AVMasteringDisplayMetadata>(videoPicture->displayMetadata);
       // TODO: discuss with NVIDIA why this prevent turning HDR display off
       //m_lightMetadata = !videoPicture || m_HDRColorSpace == EGL_NONE ? nullptr : std::unique_ptr<AVContentLightMetadata>(new AVContentLightMetadata(videoPicture->lightMetadata));
-      m_pGLContext.DestroySurface();
-      CreateSurface();
-      m_pGLContext.BindContext();
+      // Without a window, the next one gets its surface in this colourspace
+      if (m_nativeWindow)
+      {
+        m_pGLContext.DestroySurface();
+        CreateSurface();
+        m_pGLContext.BindContext();
+      }
     }
   }
 #endif

@@ -59,6 +59,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <variant>
 
 using namespace KODI;
@@ -84,6 +85,17 @@ using namespace std::chrono_literals;
 #define CONTROL_PAUSE                       13
 
 static float zoomamount[10] = { 1.0f, 1.2f, 1.5f, 2.0f, 2.8f, 4.0f, 6.0f, 9.0f, 13.5f, 20.0f };
+
+namespace
+{
+// Whether what the application started last, if it is still playing that, is no slide
+bool IsOtherCurrentItem(const std::vector<CFileItemPtr>& slides)
+{
+  const std::string& path{g_application.CurrentFileItem().GetPath()};
+  return !path.empty() && std::ranges::none_of(slides, [&path](const auto& slide)
+                                               { return slide->GetPath() == path; });
+}
+} // unnamed namespace
 
 CBackgroundPicLoader::CBackgroundPicLoader() : CThread("BgPicLoader")
 {
@@ -112,19 +124,21 @@ void CBackgroundPicLoader::Process()
       if (m_pCallback)
       {
         auto start = std::chrono::steady_clock::now();
-        std::unique_ptr<CTexture> texture =
-            CTexture::LoadFromFile(m_strFileName, m_maxWidth, m_maxHeight);
-        std::string motionClip;
-        if (texture && m_checkMotion)
-          motionClip = KODI::PICTURE::ExtractMotionPhotoClip(m_strFileName);
-        std::unique_ptr<CTexture> gainMapTexture;
         KODI::PICTURE::GainMap gainMap;
-        if (texture && m_checkHdr)
+        if (m_checkHdr)
           gainMap = KODI::PICTURE::ReadGainMap(m_strFileName);
+        std::unique_ptr<CTexture> gainMapTexture;
         if (!gainMap.image.empty())
           gainMapTexture = CTexture::LoadFromFileInMemory(
               reinterpret_cast<unsigned char*>(gainMap.image.data()), gainMap.image.size(),
-              "image/jpeg", m_maxWidth, m_maxHeight);
+              "image/jpeg", m_maxWidth, m_maxHeight, CAspectRatio::CENTER, ImageColorMode::AS_IS);
+        // a picture drawn in HDR keeps its colours beyond sRGB; without its gain map it isn't
+        std::unique_ptr<CTexture> texture = CTexture::LoadFromFile(
+            m_strFileName, m_maxWidth, m_maxHeight, CAspectRatio::CENTER, "",
+            gainMapTexture ? ImageColorMode::KEEP_GAMUT : ImageColorMode::CONVERT_TO_SRGB);
+        std::string motionClip;
+        if (texture && m_checkMotion)
+          motionClip = KODI::PICTURE::ExtractMotionPhotoClip(m_strFileName);
 
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
@@ -150,6 +164,8 @@ void CBackgroundPicLoader::Process()
         m_pCallback->OnLoadPic(m_iPic, m_iSlideNumber, m_strFileName, std::move(texture), bFullSize,
                                motionClip, std::move(gainMapTexture), gainMap.params);
         m_isLoading = false;
+        // with smart redraw, Process() only runs while the window is dirty
+        m_pCallback->MarkDirtyRegion();
       }
     }
   }
@@ -179,7 +195,7 @@ void CBackgroundPicLoader::LoadPic(int iPic,
 
 CGUIWindowSlideShow::CGUIWindowSlideShow(void) : CGUIDialog(WINDOW_SLIDESHOW, "SlideShow.xml")
 {
-  m_loadType = KEEP_IN_MEMORY;
+  SetLoadType(KEEP_IN_MEMORY);
   m_bLoadNextPic = false;
   CServiceBroker::GetSlideShowDelegator().SetDelegate(this);
   CServiceBroker::GetAnnouncementManager()->AddAnnouncer(this, ANNOUNCEMENT::Player);
@@ -359,6 +375,8 @@ void CGUIWindowSlideShow::OnDeinitWindow(int nextWindowID)
     // and close the images.
     m_Image[0]->Close();
     m_Image[1]->Close();
+    m_sRGBTexture[0].reset();
+    m_sRGBTexture[1].reset();
 
     {
       std::unique_lock lock(m_motionClipsSection);
@@ -502,6 +520,7 @@ void CGUIWindowSlideShow::Process(unsigned int currentTime, CDirtyRegionList &re
     SetHdrOutput(false);
     m_hdrEntered = false;
     m_showHdr = ShowsHdr();
+    m_sRGBReloadSlide[0] = m_sRGBReloadSlide[1] = -1;
   }
   ReplacePicturesIfPending();
   int iSlides = m_slides.size();
@@ -528,6 +547,10 @@ void CGUIWindowSlideShow::Process(unsigned int currentTime, CDirtyRegionList &re
     m_pBackgroundLoader = std::make_unique<CBackgroundPicLoader>();
     m_pBackgroundLoader->Create(this);
   }
+
+  // A video that was stopped plays again when its slide is come back to
+  if (!m_bPlayingVideo && m_iVideoSlide != m_iCurrentSlide)
+    m_iVideoSlide = -1;
 
   bool bSlideShow = m_bSlideShow && !m_bPause && !m_bPlayingVideo;
   // A thumbnail still loading into the current image would land after the skip, so wait for it
@@ -620,6 +643,18 @@ void CGUIWindowSlideShow::Process(unsigned int currentTime, CDirtyRegionList &re
         static_cast<float>(winSystem->GetGfxContext().GetHeight())));
     MarkDirtyRegion();
     return;
+  }
+
+  // swapped here, as freeing the old texture on the loader's thread can deadlock
+  if (!m_pBackgroundLoader->IsLoading())
+  {
+    for (const int pic : {0, 1})
+    {
+      std::unique_ptr<CTexture> texture{std::move(m_sRGBTexture[pic])};
+      if (texture && m_Image[pic]->IsLoaded() && m_Image[pic]->HasColorMatrix() &&
+          m_Image[pic]->SlideNumber() == m_sRGBReloadSlide[pic])
+        m_Image[pic]->UpdateTexture(std::move(texture));
+    }
   }
 
   if (!m_Image[m_iCurrentPic]->IsLoaded() && !m_pBackgroundLoader->IsLoading())
@@ -791,10 +826,17 @@ void CGUIWindowSlideShow::Process(unsigned int currentTime, CDirtyRegionList &re
     m_iZoomFactor = 1;
     m_fZoom = 1.0f;
     m_fRotate = 0.0f;
+
+    // The next frame loads the picture if it isn't loaded yet
+    MarkDirtyRegion();
   }
 
-  if (bPlayVideo && !PlayVideo())
-      return;
+  if (bPlayVideo)
+  {
+    // The slides can be cleared while the video is opened
+    PlayVideo();
+    return;
+  }
 
   // Only the current and next pictures' clips can still play
   if (m_iMotionClipsSlide != m_iCurrentSlide)
@@ -815,6 +857,29 @@ void CGUIWindowSlideShow::Process(unsigned int currentTime, CDirtyRegionList &re
 
   if (m_hdrOutput && !m_showHdr)
     SetHdrOutput(false);
+
+  // out of HDR, a picture that kept its colours beyond sRGB would look dull, so load it again
+  if (!m_showHdr && !m_pBackgroundLoader->IsLoading())
+  {
+    for (const int pic : {m_iCurrentPic, 1 - m_iCurrentPic})
+    {
+      const int slide{m_Image[pic]->SlideNumber()};
+      // once per slide, so a picture that fails to load again isn't tried every frame
+      if (!m_reloadAsSRGB[pic] && m_sRGBReloadSlide[pic] != slide && m_Image[pic]->IsLoaded() &&
+          m_Image[pic]->HasColorMatrix() && slide >= 0 && slide < static_cast<int>(m_slides.size()))
+      {
+        int maxWidth;
+        int maxHeight;
+        GetCheckedSize(static_cast<float>(res.iWidth) * m_fZoom,
+                       static_cast<float>(res.iHeight) * m_fZoom, maxWidth, maxHeight);
+        m_reloadAsSRGB[pic] = true;
+        m_sRGBReloadSlide[pic] = slide;
+        m_pBackgroundLoader->LoadPic(pic, slide, m_picturePath[pic], maxWidth, maxHeight, false,
+                                     false);
+        break;
+      }
+    }
+  }
 
   // The first HDR picture switches the display to HDR, and it stays there until the slideshow ends.
   // A video sets the display up for itself, so the next picture after one switches back.
@@ -1230,6 +1295,16 @@ bool CGUIWindowSlideShow::OnMessage(CGUIMessage& message)
       m_hdrEntered = false;
       m_hdrStale = false;
       ReplacePicturesIfPending();
+      m_reloadAsSRGB[0] = m_reloadAsSRGB[1] = false;
+      m_sRGBReloadSlide[0] = m_sRGBReloadSlide[1] = -1;
+
+      // A closed window isn't told that its video was stopped or replaced. The video plays again.
+      if (!CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->IsPlaying() ||
+          m_iVideoSlide < 0 || m_iVideoSlide >= static_cast<int>(m_slides.size()) ||
+          m_slides.at(m_iVideoSlide)->GetPath() != g_application.CurrentFileItem().GetPath())
+        m_bPlayingVideo = false;
+      if (!m_bPlayingVideo)
+        m_iVideoSlide = -1;
 
       CGUIDialog::OnMessage(message);
 
@@ -1281,20 +1356,27 @@ bool CGUIWindowSlideShow::OnMessage(CGUIMessage& message)
       }
       break;
 
-    case GUI_MSG_PLAYBACK_STOPPED:
+      case GUI_MSG_PLAYBACK_STARTED:
+        // Music, or a video that is no slide, was started over the slide's video, which isn't
+        // always reported as stopped then. While the video still waits for the music's player to
+        // close, it is a song that started just before that.
+        if (m_bPlayingVideo && !m_bPlayingMotion && !m_openingVideo &&
+            !CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->HasNextItem() &&
+            IsOtherCurrentItem(m_slides))
+          VideoStopped();
+        break;
+
+      case GUI_MSG_PLAYBACK_STOPPED:
       {
         if (m_bPlayingMotion)
         {
           EndMotion();
           break;
         }
-        if (m_bPlayingVideo)
-        {
-          m_bPlayingVideo = false;
-          m_iVideoSlide = -1;
-          if (m_bSlideShow)
-            m_bPause = true;
-        }
+        // While a player is running, the stop is that of what it has replaced
+        if (m_bPlayingVideo && !m_openingVideo &&
+            !CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->IsPlaying())
+          VideoStopped();
       }
       break;
 
@@ -1305,10 +1387,13 @@ bool CGUIWindowSlideShow::OnMessage(CGUIMessage& message)
           EndMotion();
           break;
         }
-        if (m_bPlayingVideo)
+        // While a player is running, the end is that of what it has replaced
+        if (m_bPlayingVideo && !m_openingVideo &&
+            !CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->IsPlaying())
         {
           m_bPlayingVideo = false;
           m_iVideoSlide = -1;
+          MarkDirtyRegion();
           if (m_bSlideShow)
           {
             m_bPause = false;
@@ -1335,15 +1420,24 @@ bool CGUIWindowSlideShow::OnMessage(CGUIMessage& message)
           EndMotion();
           break;
         }
-        // While a player is running, the error is a late one from a video already left behind
-        if (m_bPlayingVideo && m_iVideoSlide >= 0 &&
+        // While a player is running, the error is a late one from a video already left behind. If
+        // the video still waits for the last player to close, it is that player's.
+        if (m_bPlayingVideo && !m_openingVideo && m_iVideoSlide >= 0 &&
             m_iVideoSlide < static_cast<int>(m_slides.size()) &&
-            !CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->IsPlaying())
+            !CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->IsPlaying() &&
+            !CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>()->HasNextItem())
         {
+          // What was started over the video can fail before this window is told of its start
+          if (IsOtherCurrentItem(m_slides))
+          {
+            VideoStopped();
+            break;
+          }
           // Skip it like a picture that won't load. m_iVideoSlide stays set, so it isn't retried.
           CLog::Log(LOGINFO, "set video {} unplayable", m_slides.at(m_iVideoSlide)->GetPath());
           m_slides.at(m_iVideoSlide)->SetProperty("unplayable", true);
           m_bPlayingVideo = false;
+          MarkDirtyRegion();
         }
         break;
   }
@@ -1431,18 +1525,50 @@ bool CGUIWindowSlideShow::PlayVideo()
   // The clip plays inside the slideshow, so it mustn't switch the display mode like a film
   const bool startWindowed = CMediaSettings::GetInstance().DoesMediaStartWindowed();
   CMediaSettings::GetInstance().SetMediaStartWindowed(true);
+  // Messages handled while the file is resolved are about what was played before
+  m_openingVideo = true;
   bool ret = g_application.PlayFile(*item, "");
+  // Another slide's video can have been opened meanwhile, as behind the menu of a disc
+  const bool isLatest{std::exchange(m_openingVideo, false)};
   CMediaSettings::GetInstance().SetMediaStartWindowed(startWindowed);
   if (ret == true)
+  {
+    // The slide's own video wasn't opened: the user cancelled the menu of a disc, or was asked to
+    // insert one. A disc played from that question can be the playlist player's, so that is left
+    // alone.
+    if (g_application.WasPlaybackCancelled() || IsDiscStub(*item))
+    {
+      if (isLatest && GetCurrentSlide() == item)
+        VideoStopped();
+      else if (isLatest && !m_bPlayingMotion)
+        m_bPlayingVideo = false; // The slideshow has gone on to a picture
+      return true;
+    }
+
+    // The video isn't the playlist player's. That would take the stop of its music for the video's,
+    // and have the video stopped as well. With a film as its item, this window would close.
+    CServiceBroker::GetPlaylistPlayer().Reset();
+    CServiceBroker::GetPlaylistPlayer().SetCurrentPlaylist(PLAYLIST::Id::TYPE_NONE);
     return true;
+  }
   else
   {
     CLog::Log(LOGINFO, "set video {} unplayable", item->GetPath());
     item->SetProperty("unplayable", true);
+    MarkDirtyRegion();
   }
   // m_iVideoSlide stays set, so the video isn't retried while it's showing
-  m_bPlayingVideo = false;
+  if (isLatest && !m_bPlayingMotion)
+    m_bPlayingVideo = false;
   return false;
+}
+
+void CGUIWindowSlideShow::VideoStopped()
+{
+  // m_iVideoSlide stays set, so the video isn't started again while it's showing
+  m_bPlayingVideo = false;
+  if (m_bSlideShow)
+    m_bPause = true;
 }
 
 bool CGUIWindowSlideShow::PlayMotion()
@@ -1509,9 +1635,11 @@ bool CGUIWindowSlideShow::ShowsHdr() const
 {
   // A slideshow with videos in it stays out of HDR: the display would change mode, and go
   // blank for a moment, on the way into and out of every video
+  CWinSystemBase* const winSystem{CServiceBroker::GetWinSystem()};
   return CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(
              CSettings::SETTING_SLIDESHOW_HDRPICTURES) &&
-         m_Image[0]->SupportsHdr() && CServiceBroker::GetWinSystem()->IsHDRDisplay() &&
+         m_Image[0]->SupportsHdr() && winSystem->IsHDRDisplaySettingEnabled() &&
+         winSystem->SupportsGuiCompositing() &&
          std::ranges::none_of(m_slides, [](const auto& slide) { return IsVideo(*slide); });
 }
 
@@ -1591,6 +1719,13 @@ void CGUIWindowSlideShow::OnLoadPic(int iPic,
                                     std::unique_ptr<CTexture> gainMap,
                                     const KODI::PICTURE::GainMapParams& gainMapParams)
 {
+  // the sRGB copy of a picture that kept its colours for HDR replaces it where it still is
+  if (std::exchange(m_reloadAsSRGB[iPic], false))
+  {
+    m_sRGBTexture[iPic] = std::move(pTexture);
+    return;
+  }
+
   if (pTexture)
   {
     // set the pic's texture + size etc.
@@ -1609,6 +1744,7 @@ void CGUIWindowSlideShow::OnLoadPic(int iPic,
     m_Image[iPic]->SetOriginalSize(pTexture->GetOriginalWidth(), pTexture->GetOriginalHeight(),
                                    bFullSize);
     m_Image[iPic]->SetTexture(iSlideNumber, std::move(pTexture), GetDisplayEffect(iSlideNumber));
+    m_picturePath[iPic] = strFileName;
     if (gainMap)
       m_Image[iPic]->SetGainMap(std::move(gainMap), gainMapParams);
 
@@ -1647,9 +1783,17 @@ void CGUIWindowSlideShow::OnLoadPic(int iPic,
 
 void CGUIWindowSlideShow::Shuffle()
 {
+  const auto shown{GetCurrentSlide()};
+  const bool isVideoShown{m_iVideoSlide == m_iCurrentSlide};
   KODI::UTILS::RandomShuffle(m_slides.begin(), m_slides.end());
   m_iCurrentSlide = 0;
   m_iNextSlide = GetNextSlide();
+  // A video still shown plays on, or stays stopped. One that was stopped can have made way for
+  // another.
+  if (isVideoShown && GetCurrentSlide() == shown)
+    m_iVideoSlide = m_iCurrentSlide;
+  else if (!m_bPlayingVideo)
+    m_iVideoSlide = -1;
   m_bShuffled = true;
 
   AnnounceShuffled();
@@ -1698,8 +1842,18 @@ void CGUIWindowSlideShow::RunSlideShow(const std::string& strPath,
   // stop any video
   const auto& components = CServiceBroker::GetAppComponents();
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-  if (appPlayer->IsPlayingVideo())
+  if (appPlayer->IsPlayingVideo() || appPlayer->HasNextVideo())
     g_application.StopPlaying();
+
+  // It plays again as the slideshow is started, as does one that was stopped before
+  if (m_iVideoSlide >= 0 && !m_bPlayingMotion)
+  {
+    m_bPlayingVideo = false;
+    m_iVideoSlide = -1;
+  }
+  // The stop of a video has paused the slideshow
+  if (startSlideShow)
+    m_bPause = false;
 
   AddFromPath(strPath, bRecursive, method, order, sortAttributes, strExtensions);
 

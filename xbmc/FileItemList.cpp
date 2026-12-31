@@ -59,6 +59,11 @@ CFileItemList::~CFileItemList()
   Clear();
 }
 
+void CFileItemList::SetURL(const CURL& url)
+{
+  SetPath(url.Get());
+}
+
 CFileItemPtr CFileItemList::operator[](int iItem) const
 {
   return Get(iItem);
@@ -241,10 +246,14 @@ void CFileItemList::Append(const CFileItemList& itemlist)
 
 void CFileItemList::Assign(const CFileItemList& itemlist, bool append)
 {
-  if (!append)
-    Clear();
-
+  decltype(m_items) items;
   std::unique_lock lock(m_lock);
+  if (!append)
+  {
+    items.swap(m_items);
+    m_map.clear();
+    m_sortIgnoreFolders = false;
+  }
   Append(itemlist);
 
   //! @todo Is it intentional not to copy CFileItem properties, except path, label, art and property map?
@@ -261,6 +270,14 @@ void CFileItemList::Assign(const CFileItemList& itemlist, bool append)
   m_replaceListing = itemlist.m_replaceListing;
   m_content = itemlist.m_content;
   m_cacheToDisc = itemlist.m_cacheToDisc;
+  lock.unlock();
+
+  // free the replaced items outside the lock, as ClearItems() does
+  if (!append)
+  {
+    FreeMemory();
+    std::ranges::for_each(items, [](const auto& item) { item->FreeMemory(); });
+  }
 }
 
 bool CFileItemList::Copy(const CFileItemList& items, bool copyItems /* = true */)
@@ -677,27 +694,26 @@ void CFileItemList::RemoveExtensions()
 
 namespace
 {
-void ChangeFolderToFile(const std::shared_ptr<CFileItem>& item, const std::string& playPath)
+std::shared_ptr<CFileItem> ChangeFolderToFile(const CFileItem& item, const std::string& playPath)
 {
-  item->SetPath(playPath); // updated path (for DVD/Bluray files)
-  item->SetFolder(false);
+  auto file{std::make_shared<CFileItem>(item, playPath)}; // updated path (for DVD/Bluray files)
+  file->SetFolder(false);
+  return file;
 }
 
-void ConvertDiscFoldersToFiles(std::vector<std::shared_ptr<CFileItem>> items)
+void ConvertDiscFoldersToFiles(std::vector<std::shared_ptr<CFileItem>>& items)
 {
-  auto folderItems{items | std::views::filter(
-                               [](const std::shared_ptr<CFileItem>& item) {
-                                 return item->IsFolder() &&
-                                        !item->GetProperty(PROPERTY_UNCHANGED).asBoolean();
-                               })};
-  for (const auto& item : folderItems)
+  for (auto& item : items)
   {
+    if (!item->IsFolder() || item->GetProperty(PROPERTY_UNCHANGED).asBoolean())
+      continue;
+
     if (auto playPath{VIDEO::UTILS::GetOpticalMediaPath(*item)}; !playPath.empty())
     {
       CURL url(playPath);
       if (url.IsProtocol("udf"))
         playPath = url.GetHostName();
-      ChangeFolderToFile(item, playPath);
+      item = ChangeFolderToFile(*item, playPath);
     }
   }
 }
@@ -880,7 +896,8 @@ void CFileItemList::Stack()
     {
       // Now the stack is known to have more than one part
       if (!stackItem.playPath.empty())
-        ChangeFolderToFile(Get(stackItem.index), stackItem.playPath);
+        m_items[stackItem.index] =
+            ChangeFolderToFile(*m_items[stackItem.index], stackItem.playPath);
 
       stack.emplace_back(stackItem.index);
       size += stackItem.size;
@@ -890,7 +907,7 @@ void CFileItemList::Stack()
 
     // Generate combined stack path
     // @todo - why is RAR a special case here? a RAR file could be part of a stack.
-    const auto& baseItem{Get(stack[0])};
+    std::shared_ptr<CFileItem> baseItem{Get(stack[0])};
     const std::string stackPath{baseItem->IsRAR()
                                     ? baseItem->GetPath()
                                     : CStackDirectory::ConstructStackPath(*this, stack)};
@@ -905,7 +922,8 @@ void CFileItemList::Stack()
       URIUtils::RemoveExtension(stackName);
 
     // Update item
-    baseItem->SetPath(stackPath);
+    baseItem = std::make_shared<CFileItem>(*baseItem, stackPath);
+    m_items[stack[0]] = baseItem;
     baseItem->SetLabel(stackName);
     baseItem->SetSize(size);
 
@@ -1061,8 +1079,10 @@ bool CFileItemList::UpdateItem(const CFileItem* item, bool replaceLabels /* = tr
     return false;
 
   std::unique_lock lock(m_lock);
+  // ".." has the path of the item it leads back to, but is not that item
   const auto it =
-      std::ranges::find_if(m_items, [&item](const auto& pItem) { return pItem->IsSamePath(item); });
+      std::ranges::find_if(m_items, [&item](const auto& pItem)
+                           { return !pItem->IsParentFolder() && pItem->IsSamePath(item); });
   if (it != m_items.end())
     (*it)->UpdateInfo(*item, replaceLabels);
 

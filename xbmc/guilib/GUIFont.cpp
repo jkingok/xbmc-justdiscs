@@ -13,18 +13,49 @@
 #include "utils/CharsetConverter.h"
 #include "utils/MathUtils.h"
 #include "utils/TimeUtils.h"
+#include "utils/TransformMatrix.h"
 #include "windowing/GraphicContext.h"
 #include "windowing/WinSystem.h"
 
+#include <array>
 #include <mutex>
 
 #define ROUND(x) (float)(MathUtils::round_int(x))
 
-CScrollInfo::CScrollInfo(unsigned int wait /* = 50 */,
-                         float pos /* = 0 */,
+namespace
+{
+using KODI::UTILS::COLOR::Color;
+
+class CColorBuffer
+{
+public:
+  std::span<Color> Get(size_t count)
+  {
+    if (count <= m_local.size())
+      return {m_local.data(), count};
+
+    m_fallback.resize(count);
+    return m_fallback;
+  }
+
+private:
+  std::array<Color, 8> m_local;
+  std::vector<Color> m_fallback;
+};
+
+TransformMatrix GetFontColorTransform(const CGraphicContext& context)
+{
+  // Keep the glyph's own alpha in the cache and apply the fade when drawing the batch.
+  TransformMatrix transform = context.GetGUIMatrix();
+  transform.alpha = 1.0f;
+  return transform;
+}
+} // namespace
+
+CScrollInfo::CScrollInfo(float pos /* = 0 */,
                          int speed /* = defaultSpeed */,
                          const std::string& scrollSuffix /* = " | " */)
-  : m_initialWait(wait), m_initialPos(pos)
+  : m_initialPos(pos)
 
 {
   SetSpeed(speed ? speed : defaultSpeed);
@@ -43,9 +74,9 @@ float CScrollInfo::GetPixelsPerFrame()
   if (0 == m_pixelSpeed)
     return 0; // not scrolling
 
-  unsigned int currentTime = CTimeUtils::GetFrameTime();
-  float delta =
-      m_lastFrameTime ? static_cast<float>(currentTime - m_lastFrameTime) : m_averageFrameTime;
+  const FrameTime currentTime{CTimeUtils::GetFrameTime()};
+  float delta = m_lastFrameTime ? static_cast<float>((currentTime - *m_lastFrameTime).count())
+                                : m_averageFrameTime;
   if (delta > 100)
     delta = 100; // assume a minimum of 10 fps
   m_lastFrameTime = currentTime;
@@ -107,19 +138,20 @@ void CGUIFont::DrawTextInternal(float x,
     return;
 
   maxPixelWidth = ROUND(static_cast<double>(maxPixelWidth / context.GetGUIScaleX()));
-  std::vector<KODI::UTILS::COLOR::Color> renderColors;
-  renderColors.reserve(colors.size());
-  for (const auto& color : colors)
-    renderColors.emplace_back(context.MergeColor(color ? color : m_textColor));
+  const auto transform = GetFontColorTransform(context);
+  CColorBuffer renderBuffer;
+  auto renderColors = renderBuffer.Get(colors.size());
+  for (size_t index = 0; index < colors.size(); ++index)
+    renderColors[index] = transform.TransformColor(colors[index] ? colors[index] : m_textColor);
   if (!shadowColor)
     shadowColor = m_shadowColor;
   if (shadowColor)
   {
-    shadowColor = context.MergeColor(shadowColor);
-    std::vector<KODI::UTILS::COLOR::Color> shadowColors;
-    shadowColors.reserve(renderColors.size());
-    for (const auto& renderColor : renderColors)
-      shadowColors.emplace_back((renderColor & 0xff000000) != 0 ? shadowColor : 0);
+    shadowColor = transform.TransformColor(shadowColor);
+    CColorBuffer shadowBuffer;
+    auto shadowColors = shadowBuffer.Get(renderColors.size());
+    for (size_t index = 0; index < renderColors.size(); ++index)
+      shadowColors[index] = (renderColors[index] & 0xff000000) != 0 ? shadowColor : 0;
     m_font->DrawTextInternal(context, x + 1, y + 1, shadowColors, text, alignment, maxPixelWidth,
                              false, isVScrolling, 0.0f, 0.0f, true);
   }
@@ -145,16 +177,10 @@ bool CGUIFont::UpdateScrollInfo(std::span<const character_t> text, CScrollInfo& 
   //   If the string is smaller than the viewport, then it may be plotted even
   //   more times than that.
   //
-  if (scrollInfo.m_waitTime)
-  {
-    scrollInfo.m_waitTime--;
-    return true;
-  }
-
   if (text.empty())
     return false;
 
-  CScrollInfo old(scrollInfo);
+  const float oldPixelPos = scrollInfo.m_pixelPos;
 
   float scrollAmount = fabs(scrollInfo.GetPixelsPerFrame());
 
@@ -170,13 +196,10 @@ bool CGUIFont::UpdateScrollInfo(std::span<const character_t> text, CScrollInfo& 
   while (scrollInfo.m_pixelPos >= scrollInfo.m_totalWidth)
     scrollInfo.m_pixelPos -= scrollInfo.m_totalWidth;
 
-  if (scrollInfo.m_pixelPos < old.m_pixelPos)
+  if (scrollInfo.m_pixelPos < oldPixelPos)
     ++scrollInfo.m_loopCount;
 
-  if (scrollInfo.m_pixelPos != old.m_pixelPos)
-    return true;
-
-  return false;
+  return scrollInfo.m_pixelPos != oldPixelPos;
 }
 
 void CGUIFont::DrawScrollingText(float x,
@@ -221,19 +244,20 @@ void CGUIFont::DrawScrollingText(float x,
   else
     offset = scrollInfo.m_totalWidth - scrollInfo.m_pixelPos;
 
-  std::vector<KODI::UTILS::COLOR::Color> renderColors;
-  renderColors.reserve(colors.size());
-  for (const auto& color : colors)
-    renderColors.emplace_back(context.MergeColor(color ? color : m_textColor));
+  const auto transform = GetFontColorTransform(context);
+  CColorBuffer renderBuffer;
+  auto renderColors = renderBuffer.Get(colors.size());
+  for (size_t index = 0; index < colors.size(); ++index)
+    renderColors[index] = transform.TransformColor(colors[index] ? colors[index] : m_textColor);
 
-  bool scroll = !scrollInfo.m_waitTime && scrollInfo.m_pixelSpeed;
+  const bool scroll = scrollInfo.IsScrolling();
   if (shadowColor)
   {
-    shadowColor = context.MergeColor(shadowColor);
-    std::vector<KODI::UTILS::COLOR::Color> shadowColors;
-    shadowColors.reserve(renderColors.size());
-    for (const auto& renderColor : renderColors)
-      shadowColors.emplace_back((renderColor & 0xff000000) != 0 ? shadowColor : 0);
+    shadowColor = transform.TransformColor(shadowColor);
+    CColorBuffer shadowBuffer;
+    auto shadowColors = shadowBuffer.Get(renderColors.size());
+    for (size_t index = 0; index < renderColors.size(); ++index)
+      shadowColors[index] = (renderColors[index] & 0xff000000) != 0 ? shadowColor : 0;
     for (float dx = -offset; dx < maxWidth; dx += scrollInfo.m_totalWidth)
     {
       m_font->DrawTextInternal(context, x + 1, y + 1, shadowColors, text, alignment, textPixelWidth,

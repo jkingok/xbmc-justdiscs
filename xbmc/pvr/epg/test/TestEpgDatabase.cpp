@@ -8,10 +8,13 @@
 
 #include "ServiceBroker.h"
 #include "XBDateTime.h"
+#include "addons/kodi-dev-kit/include/kodi/c-api/addon-instance/pvr/pvr_epg.h"
 #include "dbwrappers/Database.h"
 #include "filesystem/SpecialProtocol.h"
+#include "pvr/epg/EpgChannelData.h"
 #include "pvr/epg/EpgDatabase.h"
 #include "pvr/epg/EpgInfoTag.h"
+#include "pvr/epg/EpgTagsContainer.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
@@ -30,6 +33,8 @@ namespace
 constexpr int EPG_ID = 1;
 constexpr unsigned int BROADCAST_UID = 4242;
 constexpr unsigned int PERSISTED_BROADCAST_UID = 4243;
+constexpr int CLIENT_ID = 1;
+constexpr int CHANNEL_UID = 1;
 
 // Past the unsigned 32-bit ceiling of 2106-02-07, and so past the signed one of 2038-01-19 as
 // well: a value this size survives neither width, whichever way it is converted.
@@ -78,10 +83,10 @@ protected:
         m_savedTimeCorrection;
   }
 
-  bool InsertTag(int64_t start, int64_t end) const
+  bool InsertTag(int64_t start, int64_t end, int epgId = EPG_ID) const
   {
     return m_database->ExecuteQuery(StringUtils::Format(
-        "REPLACE INTO epgtags (idEpg, iStartTime, iEndTime) VALUES ({}, {}, {});", EPG_ID, start,
+        "REPLACE INTO epgtags (idEpg, iStartTime, iEndTime) VALUES ({}, {}, {});", epgId, start,
         end));
   }
 
@@ -93,9 +98,9 @@ protected:
            m_database->CommitDeleteQueries();
   }
 
-  bool HasTagAt(int64_t start) const
+  bool HasTagAt(int64_t start, int epgId = EPG_ID) const
   {
-    return m_database->GetEpgTagByStartTime(EPG_ID, CDateTime::FromSecondsSinceEpoch(start)) !=
+    return m_database->GetEpgTagByStartTime(epgId, CDateTime::FromSecondsSinceEpoch(start)) !=
            nullptr;
   }
 
@@ -111,6 +116,21 @@ private:
 std::string AsText(const CDateTime& value)
 {
   return value.IsValid() ? value.GetAsDBDateTime() : "invalid";
+}
+
+std::shared_ptr<CPVREpgInfoTag> MakeTag(int64_t startTime,
+                                        int64_t endTime,
+                                        const std::string& title,
+                                        unsigned int broadcastId,
+                                        const std::shared_ptr<CPVREpgChannelData>& channelData)
+{
+  EPG_TAG data{};
+  data.iUniqueBroadcastId = broadcastId;
+  data.iUniqueChannelId = CHANNEL_UID;
+  data.strTitle = title.c_str();
+  data.startTime = startTime;
+  data.endTime = endTime;
+  return std::make_shared<CPVREpgInfoTag>(data, CLIENT_ID, channelData, EPG_ID);
 }
 
 } // unnamed namespace
@@ -225,6 +245,86 @@ TEST_F(TestEpgDatabase, ADeleteByRangeRemovesATagEndingAtTheMinimumEndTime)
 }
 
 /*!
+ Outdated tags are deleted for all EPGs at once; a tag ending exactly at the given time stays.
+ */
+TEST_F(TestEpgDatabase, ADeleteByEndTimeRemovesTheOutdatedTagsOfAllEpgs)
+{
+  constexpr int OTHER_EPG_ID = EPG_ID + 1;
+
+  ASSERT_TRUE(InsertTag(START - 7200, START - 3600));
+  ASSERT_TRUE(InsertTag(START - 3600, START));
+  ASSERT_TRUE(InsertTag(START - 7200, START - 1, OTHER_EPG_ID));
+  ASSERT_TRUE(InsertTag(START, END, OTHER_EPG_ID));
+
+  ASSERT_TRUE(m_database->DeleteEpgTags(CDateTime::FromSecondsSinceEpoch(START)));
+
+  EXPECT_FALSE(HasTagAt(START - 7200));
+  EXPECT_TRUE(HasTagAt(START - 3600));
+  EXPECT_TRUE(HasTagAt(START));
+  EXPECT_FALSE(HasTagAt(START - 7200, OTHER_EPG_ID));
+  EXPECT_TRUE(HasTagAt(START, OTHER_EPG_ID));
+}
+
+/*!
+ The delete works in slices of the end time; none may be left out, also not after a gap.
+ */
+TEST_F(TestEpgDatabase, ADeleteByEndTimeRemovesOutdatedTagsOfManyDays)
+{
+  constexpr int64_t HOUR = 3600;
+  constexpr int HOURS = 72;
+
+  for (int hour = 1; hour <= HOURS; ++hour)
+    ASSERT_TRUE(InsertTag(START - hour * HOUR, START - (hour - 1) * HOUR));
+  ASSERT_TRUE(InsertTag(START - 1000 * HOUR, START - 999 * HOUR));
+
+  ASSERT_TRUE(m_database->DeleteEpgTags(CDateTime::FromSecondsSinceEpoch(START)));
+
+  EXPECT_FALSE(HasTagAt(START - 1000 * HOUR));
+  for (int hour = 2; hour <= HOURS; ++hour)
+    EXPECT_FALSE(HasTagAt(START - hour * HOUR)) << hour;
+  EXPECT_TRUE(HasTagAt(START - HOUR)); // ends exactly at the given time
+  EXPECT_TRUE(HasTagAt(START));
+}
+
+/*!
+ A stop is noticed between two slices; the next delete removes the rest.
+ */
+TEST_F(TestEpgDatabase, ADeleteByEndTimeCanBeStoppedAndContinued)
+{
+  constexpr int64_t DAY = 24 * 3600;
+
+  ASSERT_TRUE(InsertTag(START - 3 * DAY, START - 3 * DAY + 1800));
+  ASSERT_TRUE(InsertTag(START - 2 * DAY, START - 2 * DAY + 1800));
+
+  const CDateTime maxEndTime{CDateTime::FromSecondsSinceEpoch(START)};
+  int calls = 0;
+  EXPECT_FALSE(m_database->DeleteEpgTags(maxEndTime, [&calls] { return ++calls > 1; }));
+
+  EXPECT_FALSE(HasTagAt(START - 3 * DAY));
+  EXPECT_TRUE(HasTagAt(START - 2 * DAY));
+
+  EXPECT_TRUE(m_database->DeleteEpgTags(maxEndTime, [] { return false; }));
+
+  EXPECT_FALSE(HasTagAt(START - 2 * DAY));
+  EXPECT_TRUE(HasTagAt(START));
+}
+
+/*!
+ An empty table is not an error, but a failed query is.
+ */
+TEST_F(TestEpgDatabase, ADeleteByEndTimeSucceedsWithoutTags)
+{
+  ASSERT_TRUE(m_database->ExecuteQuery("DELETE FROM epgtags;"));
+  EXPECT_TRUE(m_database->DeleteEpgTags(CDateTime::FromSecondsSinceEpoch(START)));
+}
+
+TEST_F(TestEpgDatabase, ADeleteByEndTimeFailsWithoutAConnection)
+{
+  m_database->Close();
+  EXPECT_FALSE(m_database->DeleteEpgTags(CDateTime::FromSecondsSinceEpoch(START)));
+}
+
+/*!
  With no tag starting before the range, the tags starting inside it are still deleted.
  */
 TEST_F(TestEpgDatabase, ADeleteByRangeBeforeTheFirstTagRemovesTagsStartingInIt)
@@ -232,4 +332,48 @@ TEST_F(TestEpgDatabase, ADeleteByRangeBeforeTheFirstTagRemovesTagsStartingInIt)
   ASSERT_TRUE(DeleteTagsByMinEndMaxStartTime(START - 3600, START));
 
   EXPECT_FALSE(HasTagAt(START));
+}
+
+TEST_F(TestEpgDatabase, ABatchUpdateRefreshesAnUnsavedTagStartingAfterStoredTags)
+{
+  const auto channelData{std::make_shared<CPVREpgChannelData>(CLIENT_ID, CHANNEL_UID)};
+  CPVREpgTagsContainer destination{EPG_ID, channelData, m_database};
+
+  constexpr int64_t PENDING_START = END;
+  constexpr int64_t PENDING_END = END + 1800;
+  const auto pending{MakeTag(PENDING_START, PENDING_END, "Pending programme", 100, channelData)};
+  ASSERT_TRUE(destination.UpdateEntry(pending));
+
+  CPVREpgTagsContainer source{EPG_ID, channelData, nullptr};
+  ASSERT_TRUE(
+      source.UpdateEntry(MakeTag(START, END, "Far Future Programme", BROADCAST_UID, channelData)));
+  ASSERT_TRUE(source.UpdateEntry(
+      MakeTag(PENDING_START, PENDING_END, "Updated pending programme", 100, channelData)));
+
+  ASSERT_TRUE(destination.UpdateEntries(source));
+
+  EXPECT_EQ("Updated pending programme", pending->Title());
+}
+
+TEST_F(TestEpgDatabase, ABatchUpdateRefreshesAnUnsavedTagOverlappedByAnotherUnsavedTag)
+{
+  const auto channelData{std::make_shared<CPVREpgChannelData>(CLIENT_ID, CHANNEL_UID)};
+  CPVREpgTagsContainer destination{EPG_ID, channelData, m_database};
+
+  constexpr int64_t FIRST_START = START + 1800;
+  constexpr int64_t FIRST_END = END + 1800;
+  constexpr int64_t SECOND_START = END;
+  constexpr int64_t SECOND_END = END + 1800;
+  const auto first{MakeTag(FIRST_START, FIRST_END, "Pending programme", 100, channelData)};
+  ASSERT_TRUE(destination.UpdateEntry(first));
+  ASSERT_TRUE(destination.UpdateEntry(
+      MakeTag(SECOND_START, SECOND_END, "Following pending programme", 101, channelData)));
+
+  CPVREpgTagsContainer source{EPG_ID, channelData, nullptr};
+  ASSERT_TRUE(source.UpdateEntry(
+      MakeTag(FIRST_START, FIRST_END, "Updated pending programme", 100, channelData)));
+
+  ASSERT_TRUE(destination.UpdateEntries(source));
+
+  EXPECT_EQ("Updated pending programme", first->Title());
 }

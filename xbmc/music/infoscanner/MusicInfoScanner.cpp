@@ -104,6 +104,9 @@ void CMusicInfoScanner::Process()
     {
       if (!m_bStop)
         CMusicLibraryQueue::GetInstance().CleanLibrary(false);
+
+      if (m_handle)
+        m_handle->MarkFinished();
       m_handle = NULL;
       m_bRunning = false;
 
@@ -1843,7 +1846,7 @@ CInfoScanner::InfoRet CMusicInfoScanner::DownloadArtistInfo(
           {
             // set the label to artist
             const CArtist& found = artists[i].GetArtist();
-            CFileItem item(found);
+            CFileItem item(found.strArtist, found);
             std::string strTemp = found.strArtist;
             if (!found.strBorn.empty())
               strTemp += " (" + found.strBorn + ")";

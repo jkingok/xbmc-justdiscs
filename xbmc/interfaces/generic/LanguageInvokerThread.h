@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,12 @@ public:
   virtual void Release();
   //! Whether a run given to it is yet to start
   bool RunPending() const { return m_restart; }
+  //! Whether it is kept to run its script again and its last run is done
+  bool IsIdle() const
+  {
+    // m_restart first: the thread resets the state before it clears m_restart
+    return m_reusable && !m_restart && GetState() == InvokerStateScriptDone;
+  }
 
   /*!
    * \brief Wait for the thread to end.
@@ -67,6 +74,9 @@ private:
 
   std::mutex m_mutex;
   std::condition_variable m_condition;
+  //! Serializes stop() calls; m_mutex is held by the run loop while waiting
+  std::recursive_mutex m_stopMutex;
+  bool m_stopping{false};
   std::atomic<bool> m_restart{false};
   //! Read by the manager as its last run ends
   std::atomic<bool> m_reusable{false};

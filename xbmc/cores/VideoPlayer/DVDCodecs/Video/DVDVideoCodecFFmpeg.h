@@ -65,6 +65,7 @@ protected:
 
   AVFrame* m_pFrame = nullptr;;
   AVFrame* m_pDecodedFrame = nullptr;;
+  AVPacket* m_packet{nullptr};
   AVCodecContext* m_pCodecContext = nullptr;;
   std::shared_ptr<CVideoBufferPoolFFmpeg> m_videoBufferPool;
 
@@ -105,6 +106,7 @@ protected:
   CDVDStreamInfo m_hints;
   CDVDCodecOptions m_options;
   bool m_exportDoviRpu = false;
+  bool m_hdr10Plus{false};
   std::map<int64_t, std::vector<uint8_t>> m_av1DoviRpus; // by packet pts
 
   struct CDropControl

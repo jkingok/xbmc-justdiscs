@@ -73,11 +73,15 @@
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/Variant.h"
-#include "utils/XBMCTinyXML.h"
 #include "utils/log.h"
 #include "view/GUIViewState.h"
 
+#include <algorithm>
+#include <map>
 #include <optional>
+#include <utility>
+
+#include <tinyxml2.h>
 
 #define CONTROL_BTNVIEWASICONS       2
 #define CONTROL_BTNSORTBY            3
@@ -85,8 +89,6 @@
 #define CONTROL_BTN_FILTER          19
 
 #define CONTROL_LABELFILES          12
-
-#define PLUGIN_REFRESH_DELAY 200
 
 using namespace ADDON;
 using namespace KODI;
@@ -98,7 +100,7 @@ CGUIMediaWindow::CGUIMediaWindow(int id, const char* xmlFile)
   : CGUIWindow(id, xmlFile),
     m_filter(std::make_unique<MEDIA::CLibraryQuery>())
 {
-  m_loadType = KEEP_IN_MEMORY;
+  SetLoadType(KEEP_IN_MEMORY);
   m_vecItems = new CFileItemList;
   m_unfilteredItems = new CFileItemList;
   m_vecItems->SetPath("?");
@@ -114,7 +116,7 @@ CGUIMediaWindow::~CGUIMediaWindow()
   delete m_unfilteredItems;
 }
 
-bool CGUIMediaWindow::Load(TiXmlElement *pRootElement)
+bool CGUIMediaWindow::Load(const tinyxml2::XMLElement* pRootElement)
 {
   bool retVal = CGUIWindow::Load(pRootElement);
 
@@ -124,10 +126,10 @@ bool CGUIMediaWindow::Load(TiXmlElement *pRootElement)
   // configure our view control
   m_viewControl.Reset();
   m_viewControl.SetParentWindow(GetID());
-  TiXmlElement *element = pRootElement->FirstChildElement("views");
+  const tinyxml2::XMLElement* element = pRootElement->FirstChildElement("views");
   if (element && element->FirstChild())
   { // format is <views>50,29,51,95</views>
-    const std::string &allViews = element->FirstChild()->ValueStr();
+    const std::string allViews = element->FirstChild()->Value();
     std::vector<std::string> views = StringUtils::Split(allViews, ",");
     for (std::vector<std::string>::const_iterator i = views.begin(); i != views.end(); ++i)
     {
@@ -438,8 +440,19 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
       {
         if (IsActive())
         {
-          if((message.GetStringParam() == m_vecItems->GetPath()) ||
-             (m_vecItems->IsMultiPath() && XFILE::CMultiPathDirectory::HasPath(m_vecItems->GetPath(), message.GetStringParam())))
+          if (m_listing)
+          {
+            // For any path, as the running listing may be for it. Refreshing now would start a
+            // second listing on m_rootDir, which would release the directory the running one
+            // still uses.
+            if (std::ranges::find(m_deferredPathUpdates, message.GetStringParam()) ==
+                m_deferredPathUpdates.end())
+              m_deferredPathUpdates.emplace_back(message.GetStringParam());
+          }
+          else if ((message.GetStringParam() == m_vecItems->GetPath()) ||
+                   (m_vecItems->IsMultiPath() &&
+                    XFILE::CMultiPathDirectory::HasPath(m_vecItems->GetPath(),
+                                                        message.GetStringParam())))
             Refresh();
         }
       }
@@ -569,20 +582,21 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
         if (message.GetParam1() != message.GetParam2() || replacing)
           m_startDirectory = returning ? dir : GetRootPath();
       }
-      if (message.GetParam2() == PLUGIN_REFRESH_DELAY)
-      {
-        Refresh();
-        SetInitialVisibility();
-        RestoreControlStates();
-        SetInitialVisibility();
-        return true;
-      }
 
       // Prevent the default CGUIWindow::OnMessage handler from running
       // (which would call OnInitWindow -> Update -> GetDirectory) when the
       // application is already shutting down.
       if (g_application.IsStopping())
         return true;
+    }
+    break;
+    case GUI_MSG_PLUGIN_REFRESH:
+    {
+      Refresh();
+      SetInitialVisibility();
+      RestoreControlStates();
+      SetInitialVisibility();
+      return true;
     }
     break;
   }
@@ -826,8 +840,7 @@ bool CGUIMediaWindow::GetDirectory(const std::string &strDirectory, CFileItemLis
 
   if (!bHideParent)
   {
-    CFileItemPtr pItem(new CFileItem(".."));
-    pItem->SetPath(strParentPath);
+    CFileItemPtr pItem(new CFileItem(strParentPath, ".."));
     pItem->SetFolder(true);
     pItem->SetIsShareOrDrive(false);
     items.AddFront(pItem, 0);
@@ -977,8 +990,7 @@ bool CGUIMediaWindow::Update(const std::string &strDirectory, bool updateFilterP
   {
     const std::string& strLabel =
         CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(showLabel);
-    CFileItemPtr pItem(new CFileItem(strLabel));
-    pItem->SetPath(ITEM::PLACEHOLDER::ADD_SOURCE);
+    CFileItemPtr pItem(new CFileItem(ITEM::PLACEHOLDER::ADD_SOURCE, strLabel));
     pItem->SetArt(ART::TYPE::ICON, ART::DEFAULT::ADD_SOURCE);
     pItem->SetLabel(strLabel);
     pItem->SetLabelPreformatted(true);
@@ -1024,6 +1036,11 @@ bool CGUIMediaWindow::Update(const std::string &strDirectory, bool updateFilterP
   // Restore selected item from history
   RestoreSelectedItemFromHistory();
 
+  // The path the history holds for this listing, such as a library node opened by
+  // ActivateWindow(), stands for it and isn't a folder of its own to go back to
+  if (!URIUtils::PathEquals(path, m_vecItems->GetPath(), true) &&
+      URIUtils::PathEquals(m_history.GetParentPath(), path, true))
+    m_history.RemoveParentPath();
   m_history.AddPath(m_vecItems->GetPath(), m_strFilterPath);
 
   return true;
@@ -1121,13 +1138,19 @@ bool CGUIMediaWindow::OnClick(int iItem, const std::string &player)
 
   if (!pItem->IsFolder() && pItem->IsFileFolder(FileFolderType::MASK_ONCLICK))
   {
-    XFILE::IFileDirectory *pFileDirectory = nullptr;
-    pFileDirectory = XFILE::CFileDirectoryFactory::Create(pItem->GetURL(), pItem.get(), "");
-    if(pFileDirectory)
+    auto [pFileDirectory, newItem]{XFILE::CFileDirectoryFactory::Create(pItem->GetURL(), *pItem)};
+    if (newItem)
+    {
+      // play, queue and the view read the item from the listing
+      *(m_vecItems->begin() + iItem) = newItem;
+      pItem = std::move(newItem);
+      m_viewControl.SetItems(*m_vecItems);
+    }
+
+    if (pFileDirectory)
       pItem->SetFolder(true);
     else if (pItem->IsFolder())
       pItem->SetFolder(false);
-    delete pFileDirectory;
   }
 
   if (pItem->IsScript())
@@ -1335,14 +1358,10 @@ bool CGUIMediaWindow::GoParentFolder()
 
   const std::string currentPath = m_vecItems->GetPath();
   std::string parentPath = m_history.GetParentPath();
-  // Check if a) the current folder is on the stack more than once, (parent is
-  // often same as current), OR
-  // b) the parent is an xml file (happens when ActivateWindow() called with
-  // a node file) and so current path is the result of expanding the xml.
+  // Check if the current folder is on the stack more than once, (parent is
+  // often same as current).
   // Keep going until there's nothing left or they dont match anymore.
-  while (!parentPath.empty() &&
-         (URIUtils::PathEquals(parentPath, currentPath, true) ||
-          StringUtils::EndsWith(parentPath, ".xml/") || StringUtils::EndsWith(parentPath, ".xml")))
+  while (!parentPath.empty() && URIUtils::PathEquals(parentPath, currentPath, true))
   {
     m_history.RemoveParentPath();
     parentPath = m_history.GetParentPath();
@@ -1731,7 +1750,7 @@ void CGUIMediaWindow::OnDeleteItem(int iItem)
       return;
   }
 
-  if (!CFileUtils::DeleteItemWithConfirm(item))
+  if (!CUtil::SupportsDeleteAndRename(item->GetPath()) || !CFileUtils::DeleteItemWithConfirm(item))
     return;
 
   Refresh(true);
@@ -1777,7 +1796,7 @@ void CGUIMediaWindow::OnInitWindow()
   }
   else
   {
-    CGUIMessage msg(GUI_MSG_WINDOW_INIT, 0, 0, WINDOW_INVALID, PLUGIN_REFRESH_DELAY);
+    CGUIMessage msg(GUI_MSG_PLUGIN_REFRESH, 0, 0);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(msg, GetID());
   }
 
@@ -2040,9 +2059,9 @@ void CGUIMediaWindow::OnFilterItems(const std::string &filter)
 
   // apply the "filter" option to any folder item so that
   // the filter can be passed down to the sub-directory
-  for (int index = 0; index < m_vecItems->Size(); index++)
+  std::map<std::shared_ptr<CFileItem>, std::shared_ptr<CFileItem>> replacedItems;
+  for (auto& pItem : *m_vecItems)
   {
-    CFileItemPtr pItem = m_vecItems->Get(index);
     // if the item is a folder we need to copy the path of
     // the filtered item to be able to keep the applied filters
     if (pItem->IsFolder())
@@ -2055,7 +2074,23 @@ void CGUIMediaWindow::OnFilterItems(const std::string &filter)
         itemUrl.SetOption("filter", filterOption);
       else
         itemUrl.RemoveOption("filter");
-      pItem->SetPath(itemUrl.Get());
+      const std::string path{itemUrl.Get()};
+      if (path != pItem->GetPath())
+      {
+        auto newItem{std::make_shared<CFileItem>(*pItem, path)};
+        replacedItems.emplace(pItem, newItem);
+        pItem = std::move(newItem);
+      }
+    }
+  }
+
+  // the unfiltered items share their instances with the filtered ones
+  if (!replacedItems.empty())
+  {
+    for (auto& pItem : *m_unfilteredItems)
+    {
+      if (const auto it{replacedItems.find(pItem)}; it != replacedItems.end())
+        pItem = it->second;
     }
   }
 
@@ -2084,8 +2119,7 @@ void CGUIMediaWindow::OnFilterItems(const std::string &filter)
   // fileitems settings.
   if (m_vecItems->IsEmpty())
   {
-    CFileItemPtr pItem(new CFileItem(".."));
-    pItem->SetPath(m_history.GetParentPath());
+    CFileItemPtr pItem(new CFileItem(m_history.GetParentPath(), ".."));
     pItem->SetFolder(true);
     pItem->SetIsShareOrDrive(false);
     m_vecItems->AddFront(pItem, 0);
@@ -2309,6 +2343,10 @@ bool CGUIMediaWindow::GetDirectoryItems(CURL &url, CFileItemList &items, bool us
     bool ret = true;
     XFILE::CGetDirectoryItems getItems(m_rootDir, url, items, useDir, true);
 
+    // A sources or media change lists the root while this listing waits, which doesn't use the
+    // directory implementation: only the outermost listing releases it and ends the deferral
+    const bool nested = m_listing;
+    m_listing = true;
     if (!CGUIDialogBusy::Wait(&getItems, 100, true))
     {
       // cancelled
@@ -2327,12 +2365,28 @@ bool CGUIMediaWindow::GetDirectoryItems(CURL &url, CFileItemList &items, bool us
       }
     }
 
-    m_rootDir.ReleaseDirImpl();
+    if (!nested)
+    {
+      m_rootDir.ReleaseDirImpl();
+      m_listing = false;
+      ResendDeferredPathUpdates();
+    }
     return ret;
   }
   else
   {
     return m_rootDir.GetDirectory(url, items, useDir, false);
+  }
+}
+
+void CGUIMediaWindow::ResendDeferredPathUpdates()
+{
+  // Queued, so they are handled after the listing is shown, against the directory shown then
+  for (const auto& path : std::exchange(m_deferredPathUpdates, {}))
+  {
+    CGUIMessage message(GUI_MSG_NOTIFY_ALL, GetID(), 0, GUI_MSG_UPDATE_PATH);
+    message.SetStringParam(path);
+    CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message, GetID());
   }
 }
 

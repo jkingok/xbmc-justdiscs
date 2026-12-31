@@ -109,6 +109,14 @@ bool IsKnownLanguage(const CLanguageTag& language)
 {
   return !language.IsUndetermined();
 }
+
+//! A Blu-ray opened on one of its playlists, not its menu, names the title it plays. So does a
+//! playlist file opened directly, which CDVDInputStreamBluray plays as that title.
+bool IsBlurayPlaylist(const std::string& path)
+{
+  return (URIUtils::IsBlurayPath(path) && !URIUtils::IsBlurayMenuPath(path)) ||
+         URIUtils::HasExtension(path, ".mpls");
+}
 } // unnamed namespace
 
 /*!
@@ -730,6 +738,17 @@ int CSelectionStreams::CountTypeOfSource(StreamType type, StreamSource source) c
     [&](const SelectionStream& stream) {return (stream.type == type) && (stream.source == source);});
 }
 
+bool CSelectionStreams::Matches(StreamType type,
+                                StreamSource source,
+                                const std::vector<CDemuxStream*>& streams) const
+{
+  // Stream ids are unique, so equal counts and each stream found mean the same streams
+  const auto contains = [&](const CDemuxStream* stream)
+  { return Contains(type, source, stream->demuxerId, stream->uniqueId); };
+  return std::cmp_equal(streams.size(), CountTypeOfSource(type, source)) &&
+         std::ranges::all_of(streams, contains);
+}
+
 int CSelectionStreams::CountType(StreamType type) const
 {
   return std::count_if(m_Streams.begin(), m_Streams.end(),
@@ -970,8 +989,12 @@ bool CVideoPlayer::OpenInputStream()
     // find any available external subtitles
     std::vector<std::string> filenames;
 
-    if (!URIUtils::IsUPnP(m_item.GetPath()) &&
-        !m_item.GetProperty("no-ext-subs-scan").asBoolean(false))
+    // A library item's source is the file of its tag
+    const std::string& source{URIUtils::IsVideoDb(m_item.GetPath()) && m_item.HasVideoInfoTag()
+                                  ? m_item.GetVideoInfoTag()->m_strFileNameAndPath
+                                  : m_item.GetPath()};
+
+    if (!URIUtils::IsUPnP(source) && !m_item.GetProperty("no-ext-subs-scan").asBoolean(false))
       CUtil::ScanForExternalSubtitles(m_item.GetSubtitleAnchorPath(), filenames,
                                       m_item.HasVideoInfoTag() ? m_item.GetVideoInfoTag()
                                                                : nullptr);
@@ -1488,6 +1511,8 @@ void CVideoPlayer::Prepare()
   m_offset_pts = 0;
   m_CurrentAudio.lastdts = DVD_NOPTS_VALUE;
   m_CurrentVideo.lastdts = DVD_NOPTS_VALUE;
+  m_CurrentAudio.dispTime = 0;
+  m_CurrentVideo.dispTime = 0;
 
   IPlayerCallback *cb = &m_callback;
   CFileItem fileItem = m_item;
@@ -1578,6 +1603,8 @@ void CVideoPlayer::Prepare()
       if (edit->action == EDL::Action::CUT)
       {
         starttime = edit->end;
+        // The clock can start a little before it, CheckAutoSceneSkip() must not seek to it again
+        m_Edl.SetLastEditTime(starttime);
         CLog::Log(LOGDEBUG, "{} - Start position set to end of first cut: {}", __FUNCTION__,
                   starttime.count());
 
@@ -1622,7 +1649,8 @@ void CVideoPlayer::Prepare()
     {
       if (m_pDemuxer->SeekTime(starttime.count(), true, &startpts))
       {
-        FlushBuffers(starttime.count() / 1000 * AV_TIME_BASE, true, true);
+        FlushBuffers(starttime.count() / 1000 * AV_TIME_BASE, true, true,
+                     DVD_MSEC_TO_TIME(starttime.count()));
         CLog::Log(LOGDEBUG, "{} - starting demuxer from: {}", __FUNCTION__, starttime.count());
       }
       else
@@ -1748,31 +1776,27 @@ void CVideoPlayer::Process()
     UpdatePlayState(200);
 
     // make sure we run subtitle process here
-    m_VideoPlayerSubtitle->Process(m_clock.GetClock() + m_State.time_offset - m_VideoPlayerVideo->GetSubtitleDelay(), m_State.time_offset);
+    if (m_VideoPlayerSubtitle->HasFileParser())
+    {
+      m_VideoPlayerSubtitle->Process(m_clock.GetClock() + m_State.time_offset -
+                                         m_VideoPlayerVideo->GetSubtitleDelay(),
+                                     m_State.time_offset);
+    }
 
     // tell demuxer if we want to fill buffers
-    if (m_demuxerSpeed != DVD_PLAYSPEED_PAUSE)
+    if (m_demuxerSpeed != DVD_PLAYSPEED_PAUSE && m_pDemuxer && m_pInputStream->GetIDemux())
     {
-      int audioLevel = 90;
-      int videoLevel = 90;
-      bool fillBuffer = false;
-      if (m_CurrentAudio.id >= 0)
-        audioLevel = m_VideoPlayerAudio->GetLevel();
-      if (m_CurrentVideo.id >= 0)
-        videoLevel = m_processInfo->GetLevelVQ();
-      if (videoLevel < 85 && audioLevel < 85)
-      {
-        fillBuffer = true;
-      }
-      if (m_pDemuxer)
-        m_pDemuxer->FillBuffer(fillBuffer);
+      const bool fillBuffer = m_CurrentAudio.id >= 0 && m_CurrentVideo.id >= 0 &&
+                              m_processInfo->GetLevelVQ() < 85 &&
+                              m_VideoPlayerAudio->GetLevel() < 85;
+      m_pDemuxer->FillBuffer(fillBuffer);
     }
 
     // If the queues are full, no need to read more, unless the full queue belongs
     // to a stream that replays: its replayed packets are dropped and never reach it
-    if ((!m_VideoPlayerAudio->AcceptsData() && m_CurrentAudio.id >= 0 &&
-         !m_CurrentAudio.replaying) ||
-        (!m_VideoPlayerVideo->AcceptsData() && m_CurrentVideo.id >= 0 && !m_CurrentVideo.replaying))
+    if ((m_CurrentAudio.id >= 0 && !m_CurrentAudio.replaying &&
+         !m_VideoPlayerAudio->AcceptsData()) ||
+        (m_CurrentVideo.id >= 0 && !m_CurrentVideo.replaying && !m_VideoPlayerVideo->AcceptsData()))
     {
       if (m_playSpeed == DVD_PLAYSPEED_PAUSE &&
           m_demuxerSpeed != DVD_PLAYSPEED_PAUSE)
@@ -1839,7 +1863,7 @@ void CVideoPlayer::Process()
       }
 
       // check for a still frame state
-      if (std::shared_ptr<CDVDInputStream::IMenus> pStream = std::dynamic_pointer_cast<CDVDInputStream::IMenus>(m_pInputStream))
+      if (auto* pStream = m_pInputStream->GetIMenus())
       {
         // stills will be skipped
         if(m_dvd.state == DVDSTATE_STILL)
@@ -1878,8 +1902,11 @@ void CVideoPlayer::Process()
 
         SetCaching(CACHESTATE_DONE);
         CLog::Log(LOGINFO, "VideoPlayer: next stream, wait for old streams to be finished");
-        CloseStream(m_CurrentAudio, true);
-        CloseStream(m_CurrentVideo, true);
+        // After a jump by the disc program the players were flushed and nothing of the old
+        // position is meant to play out. Waiting for their buffers could also wait for drain
+        // messages that the queued flush erases.
+        CloseStreamPlayers(!m_dvd.seekFlushed);
+        m_dvd.seekFlushed = false;
 
         m_syncStartPtsWait.reset();
         m_CurrentAudio.Clear();
@@ -1942,9 +1969,10 @@ void CVideoPlayer::Process()
     CheckBetterStream(m_CurrentAudioID3, pStream);
 
     // demux video stream
-    if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_SUBTITLES_PARSECAPTIONS) && CheckIsCurrent(m_CurrentVideo, pStream, pPacket))
+    if (m_pCCDemuxer && CheckIsCurrent(m_CurrentVideo, pStream, pPacket))
     {
-      if (m_pCCDemuxer)
+      if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(
+              CSettings::SETTING_SUBTITLES_PARSECAPTIONS))
       {
         bool first = true;
         while (!m_bAbortRequest)
@@ -1954,8 +1982,9 @@ void CVideoPlayer::Process()
             break;
 
           first = false;
-          if (m_pCCDemuxer->GetNrOfStreams() !=
-              m_SelectionStreams.CountTypeOfSource(StreamType::SUBTITLE, STREAM_SOURCE_VIDEOMUX))
+          // The number alone misses the 708 stream replacing the 608 one in a single read
+          if (!m_SelectionStreams.Matches(StreamType::SUBTITLE, STREAM_SOURCE_VIDEOMUX,
+                                          m_pCCDemuxer->GetStreams()))
           {
             m_SelectionStreams.Clear(StreamType::SUBTITLE, STREAM_SOURCE_VIDEOMUX);
             m_SelectionStreams.Update(NULL, m_pCCDemuxer.get(), "");
@@ -1973,7 +2002,7 @@ void CVideoPlayer::Process()
 
     if (IsInMenuInternal())
     {
-      if (std::shared_ptr<CDVDInputStream::IMenus> menu = std::dynamic_pointer_cast<CDVDInputStream::IMenus>(m_pInputStream))
+      if (auto* menu = m_pInputStream->GetIMenus())
       {
         double correction = menu->GetTimeStampCorrection();
         if (pPacket->dts != DVD_NOPTS_VALUE && pPacket->dts > correction)
@@ -2984,14 +3013,14 @@ void CVideoPlayer::CheckAutoSceneSkip()
       m_CurrentVideo.inited == false)
     return;
 
-  // m_State.time is refreshed only every 200 ms, so up to that much of a break would be shown
-  // before skipping it. Advance it by what the clock moved since, unless a seek lies in between.
-  std::chrono::milliseconds clock{GetTime()};
+  // m_State is refreshed only every 200 ms, so up to that much of a break would be shown before
+  // skipping it. Advance its time by what the clock moved since, unless a seek lies in between.
+  // The time without the cuts can't be used for that, as it stands still inside a cut.
+  std::chrono::milliseconds correctClock{llrint(m_State.timeInFile)};
   const double elapsed{GetCaughtUpClock() - m_stateClock};
   if (elapsed > 0 && elapsed < DVD_MSEC_TO_TIME(1000))
-    clock += std::chrono::milliseconds{llrint(DVD_TIME_TO_MSEC(elapsed))};
+    correctClock += std::chrono::milliseconds{llrint(DVD_TIME_TO_MSEC(elapsed))};
 
-  const std::chrono::milliseconds correctClock = m_Edl.GetTimeAfterRestoringCuts(clock);
   auto hasEdit = m_Edl.InEdit(correctClock);
 
   // The renderer shows pictures ahead of the clock by its display latency, and the picture on
@@ -3028,8 +3057,7 @@ void CVideoPlayer::CheckAutoSceneSkip()
   const auto& edit = hasEdit.value();
   if (edit->action == EDL::Action::CUT)
   {
-    if ((m_playSpeed > 0 && correctClock < (edit->start + 1s)) ||
-        (m_playSpeed < 0 && correctClock < (edit->end - 1s)))
+    if (m_playSpeed > 0 || (m_playSpeed < 0 && edit->end - edit->start > 1s))
     {
       // Seeking either goes to the start or the end of the cut depending on the play direction.
       std::chrono::milliseconds seek = m_playSpeed >= 0 ? m_Edl.GetNextPlayableTime(edit->end)
@@ -3052,12 +3080,12 @@ void CVideoPlayer::CheckAutoSceneSkip()
       }
 
       // Act - and log - only once per resolved target. This is re-entered on every pass for as
-      // long as the clock still resolves into the cut, which happens whenever playback sits at
-      // the end of a leading cut: that position maps back to the cut itself.
+      // long as the clock is still inside the cut, which it can be after the seek too: it can
+      // start a little before the end of the cut.
       if (m_Edl.GetLastEditTime() != seek)
       {
-        // Report correctClock, not clock: the edit boundaries are in raw source time, whereas
-        // clock has already had the preceding cuts removed and so would not line up with them.
+        // Report correctClock, not GetTime(): the edit boundaries are in raw source time, whereas
+        // GetTime() has already had the preceding cuts removed and so would not line up with them.
         CLog::Log(LOGDEBUG, "{} - Clock in EDL cut [{} - {}]: {}. Automatically skipping over.",
                   __FUNCTION__, StringUtils::MillisecondsToTimeString(edit->start),
                   StringUtils::MillisecondsToTimeString(edit->end),
@@ -3097,7 +3125,7 @@ void CVideoPlayer::CheckAutoSceneSkip()
     // marker for commbreak may be inaccurate. allow user to skip into break from the back
     const std::chrono::milliseconds seek = m_Edl.GetNextPlayableTime(edit->end);
 
-    // Compare against correctClock: edit->end is in raw source time, whereas clock has already
+    // Compare against correctClock: edit->end is in raw source time, whereas GetTime() has already
     // had the preceding cuts removed and would make this test progressively too permissive as
     // total cut time grows.
     if (m_playSpeed >= 0 && m_Edl.GetLastEditTime() != seek && correctClock < edit->end - 1s)
@@ -3106,7 +3134,7 @@ void CVideoPlayer::CheckAutoSceneSkip()
 
       if (m_SkipCommercials)
       {
-        // Report correctClock, not clock - see the equivalent note in the CUT branch above.
+        // Report correctClock, not GetTime() - see the equivalent note in the CUT branch above.
         CLog::Log(LOGDEBUG,
                   "{} - Clock in commercial break [{} - {}]: {}. Automatically skipping to next "
                   "playable point [{}].",
@@ -3157,6 +3185,35 @@ void CVideoPlayer::SendPlayerMessage(std::shared_ptr<CDVDMsg> pMsg, unsigned int
     player->SendMessage(std::move(pMsg), 0);
 }
 
+bool CVideoPlayer::UpdateClosingItem(CFileItem& item, bool& closed)
+{
+  const bool openedOnPlaylist{IsBlurayPlaylist(item.GetDynPath())};
+  UpdateFileItemStreamDetails(item, UpdateStreamDetails::UPDATE_IF_FLAGGED);
+
+  // For blurays/DVDs played through the menu, the last stream may not be the main title
+  // In which case get the main title stream details
+  // If we determine it was stopped in a menu then closed should be false (and the OnPlaybackEnded routines triggered)
+  //  and m_State can be set to show we are finished (so a bookmark isn't created) by setting time to timeMax
+  // If we decide nothing was played then the state is cleared
+  // For other input streams no action is taken (as NONE is returned by the default virtual function)
+  constexpr double STREAM_FINISHED{std::numeric_limits<double>::max()};
+  switch (m_pInputStream->UpdateItemFromSavedStates(item, m_State.time, closed))
+  {
+    using enum CDVDInputStream::UpdateState;
+    case FINISHED:
+      m_State.timeMax = m_State.time = STREAM_FINISHED;
+      break;
+    case NOT_PLAYED:
+      m_State.Clear();
+      // A playlist opened on its own is what played, however short, and a DVD's settings are always
+      // its own file's. What a Blu-ray menu would play isn't known.
+      return openedOnPlaylist || m_pInputStream->IsStreamType(DVDSTREAM_TYPE_DVD);
+    case NONE:
+      break;
+  }
+  return true;
+}
+
 void CVideoPlayer::OnExit()
 {
   CLog::Log(LOGINFO, "CVideoPlayer::OnExit()");
@@ -3172,32 +3229,9 @@ void CVideoPlayer::OnExit()
     CLog::Log(LOGINFO, "VideoPlayer: eof, waiting for queues to empty");
 
   CFileItem fileItem(m_item);
-  UpdateFileItemStreamDetails(fileItem, UpdateStreamDetails::UPDATE_IF_FLAGGED);
+  const bool played{UpdateClosingItem(fileItem, m_bCloseRequest)};
 
-  // For blurays/DVDs played through the menu, the last stream may not be the main title
-  // In which case get the main title stream details
-  // If we determine it was stopped in a menu then m_bCloseRequest should be false (and the OnPlaybackEnded routines triggered)
-  //  and m_State can be set to show we are finished (so a bookmark isn't created) by setting time to timeMax
-  // If we decide nothing was played then the state is cleared
-  // For other input streams no action is taken (as NONE is returned by the default virtual function)
-  constexpr double STREAM_FINISHED{std::numeric_limits<double>::max()};
-  const CDVDInputStream::UpdateState updateState{
-      m_pInputStream->UpdateItemFromSavedStates(fileItem, m_State.time, m_bCloseRequest)};
-  switch (updateState)
-  {
-    using enum CDVDInputStream::UpdateState;
-    case FINISHED:
-      m_State.timeMax = m_State.time = STREAM_FINISHED;
-      break;
-    case NOT_PLAYED:
-      m_State.Clear();
-      break;
-    case NONE:
-      break;
-  }
-
-  CloseStream(m_CurrentAudio, !m_bAbortRequest);
-  CloseStream(m_CurrentVideo, !m_bAbortRequest);
+  CloseStreamPlayers(!m_bAbortRequest);
   CloseStream(m_CurrentTeletext,!m_bAbortRequest);
   CloseStream(m_CurrentRadioRDS, !m_bAbortRequest);
   CloseStream(m_CurrentAudioID3, !m_bAbortRequest);
@@ -3211,10 +3245,11 @@ void CVideoPlayer::OnExit()
   CServiceBroker::GetWinSystem()->UnregisterRenderLoop(this);
 
   IPlayerCallback *cb = &m_callback;
-  CVideoSettings vs = m_processInfo->GetVideoSettings();
-  m_outboundEvents->Submit([=]() {
-    cb->StoreVideoSettings(fileItem, vs);
-  });
+  if (played)
+  {
+    CVideoSettings vs = m_processInfo->GetVideoSettings();
+    m_outboundEvents->Submit([=]() { cb->StoreVideoSettings(fileItem, vs); });
+  }
 
   CBookmark bookmark;
   bookmark.totalTimeInSeconds = 0;
@@ -3273,11 +3308,21 @@ void CVideoPlayer::HandleMessages()
 
       IPlayerCallback *cb = &m_callback;
       CFileItem fileItem(m_item);
-      UpdateFileItemStreamDetails(fileItem, UpdateStreamDetails::UPDATE_IF_FLAGGED);
-      CVideoSettings vs = m_processInfo->GetVideoSettings();
-      m_outboundEvents->Submit([=]() {
-        cb->StoreVideoSettings(fileItem, vs);
-      });
+      bool played{true};
+      // Leaving a playlist here isn't its end, eg. a seek into another part of a disc stack, so it
+      // is saved as opened and not judged stopped or finished
+      if (IsBlurayPlaylist(fileItem.GetDynPath()))
+        UpdateFileItemStreamDetails(fileItem, UpdateStreamDetails::UPDATE_IF_FLAGGED);
+      else
+      {
+        bool closed{true};
+        played = UpdateClosingItem(fileItem, closed);
+      }
+      if (played)
+      {
+        CVideoSettings vs = m_processInfo->GetVideoSettings();
+        m_outboundEvents->Submit([=]() { cb->StoreVideoSettings(fileItem, vs); });
+      }
 
       CBookmark bookmark;
       bookmark.totalTimeInSeconds = 0;
@@ -3403,7 +3448,7 @@ void CVideoPlayer::HandleMessages()
         time -= m_State.time_offset/1000l;
 
       CLog::Log(LOGDEBUG, "demuxer seek to: {:f}", time);
-      if (m_pDemuxer && m_pDemuxer->SeekTime(time, backward, &start))
+      if (SeekDemuxer(time, backward, &start))
       {
         CLog::Log(LOGDEBUG, "demuxer seek to: {:f}, success", time);
         if(m_pSubtitleDemuxer)
@@ -3418,7 +3463,7 @@ void CVideoPlayer::HandleMessages()
         m_State.dts = start;
         m_State.lastSeek = m_clock.GetAbsoluteClock();
 
-        FlushBuffers(start, accurate, msg.GetSync());
+        SeekBuffers(start, accurate, msg.GetSync());
       }
       else if (m_pDemuxer)
       {
@@ -3465,7 +3510,7 @@ void CVideoPlayer::HandleMessages()
 
       const auto FinishChapterSeek = [this, &offset, &start, &newChapter, &seekDone, beforeSeek]()
       {
-        FlushBuffers(start, true, true);
+        SeekBuffers(start, true, true);
         if (start != DVD_NOPTS_VALUE)
         {
           const int64_t targetTime{
@@ -3548,6 +3593,7 @@ void CVideoPlayer::HandleMessages()
       SelectionStream& st = m_SelectionStreams.Get(StreamType::AUDIO, pMsg2->GetStreamId());
       if(st.source != STREAM_SOURCE_NONE)
       {
+        OnStreamChange();
         if(st.source == STREAM_SOURCE_NAV && m_pInputStream && m_pInputStream->IsStreamType(DVDSTREAM_TYPE_DVD))
         {
           std::shared_ptr<CDVDInputStreamNavigator> pStream = std::static_pointer_cast<CDVDInputStreamNavigator>(m_pInputStream);
@@ -3597,6 +3643,7 @@ void CVideoPlayer::HandleMessages()
       SelectionStream& st = m_SelectionStreams.Get(StreamType::VIDEO, pMsg2->GetStreamId());
       if (st.source != STREAM_SOURCE_NONE)
       {
+        OnStreamChange();
         if (st.source == STREAM_SOURCE_NAV && m_pInputStream && m_pInputStream->IsStreamType(DVDSTREAM_TYPE_DVD))
         {
           std::shared_ptr<CDVDInputStreamNavigator> pStream = std::static_pointer_cast<CDVDInputStreamNavigator>(m_pInputStream);
@@ -3755,6 +3802,7 @@ void CVideoPlayer::HandleMessages()
         if (offset < -1000)
           offset = -1000;
         m_State.time += offset;
+        m_State.timeInFile += offset;
         m_State.timestamp = m_clock.GetAbsoluteClock();
         m_stateClock = GetCaughtUpClock();
       }
@@ -4704,7 +4752,8 @@ bool CVideoPlayer::OpenStream(CCurrentStream& current, int64_t demuxerId, int iS
           !CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
       {
         auto& gfx = CServiceBroker::GetWinSystem()->GetGfxContext();
-        gfx.SetFullScreenVideo(true);
+        // Not waited for past CloseFile(), as in OpenVideoStream()
+        gfx.SetFullScreenVideo(true, &GetStopEvent());
         const CRect view = gfx.GetViewWindow();
         CLog::Log(LOGDEBUG,
                   "CVideoPlayer::OpenStream: m_bFullScreenVideo set pre-Configure, "
@@ -4902,6 +4951,9 @@ bool CVideoPlayer::OpenVideoStream(CDVDStreamInfo& hint, bool reset)
       fFramesPerSecond = static_cast<float>(m_CurrentVideo.hint.fpsrate) / static_cast<float>(m_CurrentVideo.hint.fpsscale);
     m_Edl.ReadEditDecisionLists(m_item, fFramesPerSecond, GetSourceStreamLength());
     CServiceBroker::GetDataCacheCore().SetEditList(m_Edl.GetEditList());
+    CServiceBroker::GetDataCacheCore().SetFileEdits(
+        m_Edl.AreEpisodesCut() ? m_Edl.GetRawEditList() : std::vector<EDL::Edit>{},
+        GetSourceStreamLength());
     CServiceBroker::GetDataCacheCore().SetCuts(m_Edl.GetCutMarkers());
     CServiceBroker::GetDataCacheCore().SetSceneMarkers(m_Edl.GetSceneMarkers());
 
@@ -5063,7 +5115,32 @@ bool CVideoPlayer::CloseStream(CCurrentStream& current, bool bWaitForBuffers)
   return true;
 }
 
-void CVideoPlayer::FlushBuffers(double pts, bool accurate, bool sync)
+void CVideoPlayer::SeekBuffers(const double pts, const bool accurate, const bool sync)
+{
+  FlushBuffers(pts, accurate, sync, pts == DVD_NOPTS_VALUE ? std::nullopt : std::optional{pts});
+}
+
+bool CVideoPlayer::SeekDemuxer(const double time, const bool backwards, double* startpts)
+{
+  return m_pDemuxer && m_pDemuxer->SeekTime(time, backwards, startpts);
+}
+
+void CVideoPlayer::FlushStreamPlayers(const bool sync, std::optional<double>)
+{
+  m_VideoPlayerAudio->Flush(sync);
+  m_VideoPlayerVideo->Flush(sync);
+}
+
+void CVideoPlayer::CloseStreamPlayers(const bool waitForBuffers)
+{
+  CloseStream(m_CurrentAudio, waitForBuffers);
+  CloseStream(m_CurrentVideo, waitForBuffers);
+}
+
+void CVideoPlayer::FlushBuffers(const double pts,
+                                const bool accurate,
+                                const bool sync,
+                                const std::optional<double> seekPts)
 {
   m_syncStartPtsWait.reset();
   m_syncWait.reset();
@@ -5117,8 +5194,7 @@ void CVideoPlayer::FlushBuffers(double pts, bool accurate, bool sync)
   m_CurrentAudioID3.startpts = startpts;
   m_CurrentAudioID3.packets = 0;
 
-  m_VideoPlayerAudio->Flush(sync);
-  m_VideoPlayerVideo->Flush(sync);
+  FlushStreamPlayers(sync, seekPts);
   m_VideoPlayerSubtitle->Flush();
   m_VideoPlayerTeletext->Flush();
   m_VideoPlayerRadioRDS->Flush();
@@ -5199,6 +5275,14 @@ int CVideoPlayer::OnDiscNavResult(void* pData, int iMessage)
       else
         m_VideoPlayerSubtitle->Flush();
       break;
+    case BD_EVENT_SEEK:
+      // Called from within a demuxer read, so only the players are flushed here. A queued
+      // GENERAL_FLUSH would be handled only after the old streams have played out. Old
+      // subtitles are cleared when the subtitle stream is reopened after the jump.
+      m_VideoPlayerAudio->Flush(false);
+      m_VideoPlayerVideo->Flush(false);
+      m_dvd.seekFlushed = true;
+      break;
     case BD_EVENT_AUDIO_STREAM:
       m_dvd.iSelectedAudioStream = *static_cast<int*>(pData);
       break;
@@ -5210,6 +5294,11 @@ int CVideoPlayer::OnDiscNavResult(void* pData, int iMessage)
     {
       bool enable = (*static_cast<int*>(pData) != 0);
       m_VideoPlayerVideo->EnableSubtitle(enable);
+      // Kept with the menu's stream choices (see UpdateContentState), so that the disc played
+      // without its menu shows what the menu chose
+      if (std::static_pointer_cast<CDVDInputStreamBluray>(m_pInputStream)->GetSupportedMenuType() ==
+          MenuType::NATIVE)
+        m_processInfo->GetVideoSettingsLocked().SetSubtitleVisible(enable);
     }
     break;
     case BD_EVENT_STILL_TIME:
@@ -5693,7 +5782,7 @@ bool CVideoPlayer::OnAction(const CAction &action)
 
 bool CVideoPlayer::IsInMenuInternal() const
 {
-  std::shared_ptr<CDVDInputStream::IMenus> pStream = std::dynamic_pointer_cast<CDVDInputStream::IMenus>(m_pInputStream);
+  auto* pStream = m_pInputStream ? m_pInputStream->GetIMenus() : nullptr;
   if (pStream)
   {
     if (m_dvd.state == DVDSTATE_STILL)
@@ -6247,6 +6336,7 @@ void CVideoPlayer::UpdatePlayState(double timeout)
     m_processInfo->SetStateRealtime(realtime);
   }
 
+  state.timeInFile = state.time;
   if (m_Edl.HasCuts())
   {
     state.time = static_cast<double>(
@@ -6333,7 +6423,8 @@ void CVideoPlayer::UpdatePlayState(double timeout)
   }
   else
   {
-    state.canseek = true;
+    // A seek that fails moves the time all the same
+    state.canseek = !m_pDemuxer || m_pDemuxer->CanSeek();
     state.canpause = true;
   }
 
@@ -7043,7 +7134,7 @@ void CVideoPlayer::NotifySubtitleUpdate(int flags)
       contentEntry["codec"] = info.codecDesc;
       contentEntry["isdefault"] = (info.flags & StreamFlags::FLAG_DEFAULT) != 0;
       contentEntry["isforced"] = (info.flags & StreamFlags::FLAG_FORCED) != 0;
-      contentEntry["isimpaired"] = (info.flags & StreamFlags::FLAG_VISUAL_IMPAIRED) != 0;
+      contentEntry["isimpaired"] = (info.flags & StreamFlags::FLAG_HEARING_IMPAIRED) != 0;
       contentEntry["language"] = info.language.ToString();
       contentEntry["name"] = info.name;
       changed.currentSubtitle = contentEntry;
@@ -7065,7 +7156,7 @@ void CVideoPlayer::NotifyAudioUpdate()
   contentEntry["channels"] = info.channels;
   contentEntry["codec"] = info.codecDesc;
   contentEntry["isdefault"] = (info.flags & StreamFlags::FLAG_DEFAULT) != 0;
-  contentEntry["isimpaired"] = (info.flags & StreamFlags::FLAG_HEARING_IMPAIRED) != 0;
+  contentEntry["isimpaired"] = (info.flags & StreamFlags::FLAG_VISUAL_IMPAIRED) != 0;
   contentEntry["isoriginal"] = (info.flags & StreamFlags::FLAG_ORIGINAL) != 0;
   contentEntry["language"] = info.language.ToString();
   contentEntry["name"] = info.name;

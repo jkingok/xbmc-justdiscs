@@ -1705,7 +1705,8 @@ constexpr std::array<InfoMap, 10> weather = {{
 ///   \table_row3{   <b>`System.BatteryLevel`</b>,
 ///                  \anchor System_BatteryLevel
 ///                  _string_,
-///     @return The remaining battery level in range 0-100.
+///     @return The remaining battery level in range 0-100, or empty when the platform reports
+///     that the device has no battery (currently Android only).
 ///     <p>
 ///   }
 ///   \table_row3{   <b>`System.FreeSpace`</b>,
@@ -4037,6 +4038,11 @@ constexpr std::array<InfoMap, 46> musicplayer = {{
 ///     been measured or declared. `n` indexes the ratios a title whose geometry changes partway
 ///     through contains\, dominant first\, so `ContentAspect` and `ContentAspect(0)` are the
 ///     same value (possible values: see \ref ListItem_VideoAspect "ListItem.VideoAspect").
+///     While \ref VideoPlayer_ContentAspectSource "VideoPlayer.ContentAspectSource" is `live`\,
+///     the ratio on screen comes first\, unless one of the ratios is never detected live (such as
+///     2.76\, or one that is no known ratio)\, live detection took the 4:3 or 16:9 flag of the
+///     frame for wrong\, or the picture is shown through a pixel ratio other than 1\, which
+///     Stretch 4:3 and Stretch 16:9 set.
 ///     <p><hr>
 ///     @skinning_v23 **[New Infolabel]** \link VideoPlayer_ContentAspect `VideoPlayer.ContentAspect`\endlink
 ///     <p>
@@ -7155,11 +7161,11 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///   \table_row3{   <b>`ListItem.FirstAudioCodec`</b>,
 ///                  \anchor ListItem_FirstAudioCodec
 ///                  _string_,
-///     @return The codec of the first audio stream of the currently selected video, in the order
+///     @return The codec of the first audio stream of the currently selected video\, in the order
 ///     the source lists them.
 ///     @note Unlike \link ListItem_AudioCodec `ListItem.AudioCodec`\endlink this describes the
-///     stream listed first by the source\ as described for
-///     \link ListItem_FirstAudioLanguage `ListItem.FirstAudioLanguage`\endlink\ rather than the
+///     stream listed first by the source\, as described for
+///     \link ListItem_FirstAudioLanguage `ListItem.FirstAudioLanguage`\endlink\, rather than the
 ///     stream playback will select. Pairs
 ///     with \link ListItem_FirstAudioLanguage `ListItem.FirstAudioLanguage`\endlink.
 ///     <p><hr>
@@ -7170,9 +7176,9 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///                  \anchor ListItem_FirstAudioChannels
 ///                  _string_,
 ///     @return The number of audio channels of the first audio stream of the currently selected
-///     video, in the order the source lists them.
+///     video\, in the order the source lists them.
 ///     @note Unlike \link ListItem_AudioChannels `ListItem.AudioChannels`\endlink this describes
-///     the stream listed first by the source\ as described for
+///     the stream listed first by the source\, as described for
 ///     \link ListItem_FirstAudioLanguage `ListItem.FirstAudioLanguage`\endlink. Accepts
 ///     the same `DefaultLayout` parameter\, ie. `ListItem.FirstAudioChannels(DefaultLayout)`
 ///     renders 6 as 5.1. Pairs with
@@ -7725,7 +7731,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///   \table_row3{   <b>`ListItem.Players`</b>,
 ///                  \anchor ListItem_Players
 ///                  _string_,
-///     @return The most players who can play the game at once (e.g. "4"), or empty if unknown
+///     @return The most players who can play the game at once (e.g. "4")\, or empty if unknown
 ///     (RETROPLAYER).
 ///     <p><hr>
 ///     @skinning_v23 **[New Infolabel]** \link ListItem_Players `ListItem.Players`\endlink
@@ -7734,9 +7740,9 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///   \table_row3{   <b>`ListItem.AgeRating`</b>,
 ///                  \anchor ListItem_AgeRating
 ///                  _string_,
-///     @return The game's age rating: the rating board followed by its rating, e.g. "PEGI 12"
-///     (Europe, ages 12 and up), "BBFC 15" (UK, ages 15 and up), "ESRB T" (North America, Teen,
-///     ages 13 and up) or "CERO B" (Japan, ages 12 and up). Each region's board has its own scale,
+///     @return The game's age rating: the rating board followed by its rating\, e.g. "PEGI 12"
+///     (Europe\, ages 12 and up)\, "BBFC 15" (UK\, ages 15 and up)\, "ESRB T" (North America\, Teen\,
+///     ages 13 and up) or "CERO B" (Japan\, ages 12 and up). Each region's board has its own scale\,
 ///     and Kodi doesn't convert between them (RETROPLAYER).
 ///     <p><hr>
 ///     @skinning_v23 **[New Infolabel]** \link ListItem_AgeRating `ListItem.AgeRating`\endlink
@@ -12598,12 +12604,10 @@ bool CGUIInfoManager::GetMultiInfoInt(int& value,
   return m_infoProviders.GetInt(value, m_currentFile.get(), contextWindow, info);
 }
 
-std::string CGUIInfoManager::GetMultiInfoLabel(const CGUIInfo& constinfo,
+std::string CGUIInfoManager::GetMultiInfoLabel(const CGUIInfo& info,
                                                int contextWindow,
                                                std::string* fallback) const
 {
-  CGUIInfo info(constinfo);
-
   if (info.GetInfo() >= LISTITEM_START && info.GetInfo() <= LISTITEM_END)
   {
     const std::shared_ptr<CGUIListItem> item = GUIINFO::GetCurrentListItem(
@@ -12611,27 +12615,29 @@ std::string CGUIInfoManager::GetMultiInfoLabel(const CGUIInfo& constinfo,
     if (item)
     {
       // Image prioritizes images over labels (in the case of music item ratings for instance)
-      return GetMultiInfoItemImage(dynamic_cast<CFileItem*>(item.get()), contextWindow, info,
-                                   fallback);
+      return GetMultiInfoItemImage(item->IsFileItem() ? static_cast<const CFileItem*>(item.get())
+                                                      : nullptr,
+                                   contextWindow, info, fallback);
     }
     else
     {
       return std::string();
     }
   }
-  else if (info.GetInfo() == SYSTEM_ADDON_TITLE || info.GetInfo() == SYSTEM_ADDON_ICON ||
-           info.GetInfo() == SYSTEM_ADDON_VERSION)
+
+  std::optional<CGUIInfo> resolvedInfo;
+  if ((info.GetInfo() == SYSTEM_ADDON_TITLE || info.GetInfo() == SYSTEM_ADDON_ICON ||
+       info.GetInfo() == SYSTEM_ADDON_VERSION) &&
+      info.GetData2() == 0)
   {
-    if (info.GetData2() == 0)
-    {
-      // resolve the addon id
-      const std::string addonId = GetLabel(info.GetData1(), contextWindow);
-      info = CGUIInfo(info.GetInfo(), addonId);
-    }
+    // resolve the addon id
+    const std::string addonId = GetLabel(info.GetData1(), contextWindow);
+    resolvedInfo.emplace(info.GetInfo(), addonId);
   }
 
   std::string strValue;
-  m_infoProviders.GetLabel(strValue, m_currentFile.get(), contextWindow, info, fallback);
+  m_infoProviders.GetLabel(strValue, m_currentFile.get(), contextWindow,
+                           resolvedInfo ? *resolvedInfo : info, fallback);
   return strValue;
 }
 
@@ -13089,8 +13095,7 @@ int CGUIInfoManager::RegisterSkinVariableString(const CSkinVariableString* info)
     return 0;
 
   std::unique_lock lock(m_critInfo);
-  m_skinVariableStrings.emplace_back(*info);
-  delete info;
+  m_skinVariableStrings.emplace_back(info);
   return CONDITIONAL_LABEL_START + m_skinVariableStrings.size() - 1;
 }
 
@@ -13098,10 +13103,9 @@ int CGUIInfoManager::TranslateSkinVariableString(const std::string& name, int co
 {
   std::unique_lock lock(m_critInfo);
 
-  for (std::vector<CSkinVariableString>::const_iterator it = m_skinVariableStrings.begin();
-       it != m_skinVariableStrings.end(); ++it)
+  for (auto it = m_skinVariableStrings.begin(); it != m_skinVariableStrings.end(); ++it)
   {
-    if (StringUtils::EqualsNoCase(it->GetName(), name) && it->GetContext() == context)
+    if (StringUtils::EqualsNoCase((*it)->GetName(), name) && (*it)->GetContext() == context)
       return it - m_skinVariableStrings.begin() + CONDITIONAL_LABEL_START;
   }
   return 0;
@@ -13114,7 +13118,7 @@ std::string CGUIInfoManager::GetSkinVariableString(int info,
 {
   info -= CONDITIONAL_LABEL_START;
 
-  std::optional<CSkinVariableString> variable;
+  std::shared_ptr<const CSkinVariableString> variable;
   {
     std::unique_lock lock(m_critInfo);
     if (info < 0 || info >= static_cast<int>(m_skinVariableStrings.size()))
@@ -13123,8 +13127,8 @@ std::string CGUIInfoManager::GetSkinVariableString(int info,
     variable = m_skinVariableStrings[info];
   }
 
-  // Evaluated on the copy, with the lock let go. A skin variable may hold
-  // another, so this reaches back into the manager before it returns.
+  // Evaluated with the lock let go. A skin variable may hold another, so this
+  // reaches back into the manager before it returns.
   return variable->GetValue(contextWindow, preferImage, item);
 }
 

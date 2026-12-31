@@ -20,6 +20,7 @@
 #include "guilib/GUIUtils.h"
 #include "guilib/GUIWindowManager.h"
 #include "guilib/WindowIDs.h"
+#include "interfaces/AnnouncementManager.h"
 #include "messaging/ApplicationMessenger.h"
 #include "messaging/helpers/DialogHelper.h"
 #include "resources/LocalizeStrings.h"
@@ -378,7 +379,7 @@ void CSkinInfo::ProcessTimers() const
 {
   m_skinTimerManager->Process();
 }
-void CSkinInfo::ResolveIncludes(TiXmlElement* node,
+void CSkinInfo::ResolveIncludes(tinyxml2::XMLElement* node,
                                 std::map<INFO::InfoPtr, bool>* xmlIncludeConditions /* = nullptr */)
 {
   if(xmlIncludeConditions)
@@ -478,16 +479,30 @@ void CSkinInfo::OnPreInstall()
   auto skin = CServiceBroker::GetGUI()->GetSkinInfo();
   const bool skinLoaded = static_cast<bool>(skin);
   if (skinLoaded && IsInUse())
+  {
+    CServiceBroker::GetAnnouncementManager()->Announce(
+        ANNOUNCEMENT::GUIEvent{ANNOUNCEMENT::EVENT::GUI::SkinUnloading{}});
     CServiceBroker::GetAppMessenger()->SendMsg(TMSG_EXECUTE_BUILT_IN, -1, -1, nullptr,
                                                "UnloadSkin");
+  }
 }
 
 void CSkinInfo::OnPostInstall(bool update, bool modal)
 {
   if (CServiceBroker::GetGUI()->GetSkinInfo() == nullptr)
   {
+    // During migration the main thread is waiting for us and will load the configured skin itself.
+    if (!CServiceBroker::IsServiceManagerUp())
+      return;
+
     CServiceBroker::GetAppMessenger()->SendMsg(TMSG_EXECUTE_BUILT_IN, -1, -1, nullptr,
                                                fmt::format("LoadSkin({})", ID()));
+    if (CServiceBroker::GetGUI()->GetSkinInfo())
+      CServiceBroker::GetAnnouncementManager()->Announce(
+          ANNOUNCEMENT::GUIEvent{ANNOUNCEMENT::EVENT::GUI::SkinLoaded{}});
+    else
+      CServiceBroker::GetAnnouncementManager()->Announce(
+          ANNOUNCEMENT::GUIEvent{ANNOUNCEMENT::EVENT::GUI::SkinLoadFailed{}});
     return;
   }
 
@@ -589,16 +604,16 @@ void GetFontsetsFromFile(const std::string& fontsetFilePath,
                          const std::string& settingValue,
                          bool* currentValueSet)
 {
-  CXBMCTinyXML xmlDoc;
+  CXBMCTinyXML2 xmlDoc;
   if (xmlDoc.LoadFile(fontsetFilePath))
   {
-    TiXmlElement* rootElement = xmlDoc.RootElement();
+    tinyxml2::XMLElement* rootElement = xmlDoc.RootElement();
     auto skin = CServiceBroker::GetGUI()->GetSkinInfo();
     if (skin)
       skin->ResolveIncludes(rootElement);
-    if (rootElement && (rootElement->ValueStr() == "fonts"))
+    if (rootElement && (std::string_view{rootElement->Value()} == "fonts"))
     {
-      const TiXmlElement* fontsetElement = rootElement->FirstChildElement("fontset");
+      const tinyxml2::XMLElement* fontsetElement = rootElement->FirstChildElement("fontset");
       while (fontsetElement)
       {
         const char* idAttr = fontsetElement->Attribute("id");

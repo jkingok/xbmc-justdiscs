@@ -37,6 +37,7 @@ public:
   void Pause();
   void Hold();
   void Resume();
+  bool IsPaused();
   bool Create(const DVDAudioFrame &audioframe, AVCodecID codec, bool needresampler);
   bool IsValidFormat(const DVDAudioFrame &audioframe);
   //! \brief Whether the engine reconfigured the sink for this stream, ie. the format on
@@ -74,6 +75,7 @@ protected:
   double m_syncError;
   unsigned int m_syncErrorTime;
   double m_resampleRatio = 0.0; // invalid
+  long m_drc = 0;
   CCriticalSection m_critSection;
 
   AEDataFormat m_dataFormat;

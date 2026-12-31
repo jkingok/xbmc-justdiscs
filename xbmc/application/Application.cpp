@@ -1381,6 +1381,8 @@ void CApplication::FrameMove(bool processEvents, bool processGUI)
 {
   const auto appPlayer = GetComponent<CApplicationPlayer>();
   bool renderGUI = GetComponent<CApplicationPowerHandling>()->GetRenderGUI();
+
+  CServiceBroker::GetWinSystem()->PumpInputEvents();
   if (processEvents)
   {
     // currently we calculate the repeat time (ie time from last similar keypress) just global as fps
@@ -1631,6 +1633,9 @@ bool CApplication::Cleanup()
     CEventServer::RemoveInstance();
     CServiceBroker::GetPlaylistPlayer().Clear();
 
+    // its thread looks items up in the databases, which go in DeinitStageTwo()
+    m_pAnnouncementManager->Deinitialize();
+
     if (m_ServiceManager)
       m_ServiceManager->DeinitStageTwo();
 
@@ -1674,7 +1679,6 @@ bool CApplication::Cleanup()
     CServiceBroker::UnregisterAppMessenger();
 
     CServiceBroker::UnregisterAnnouncementManager();
-    m_pAnnouncementManager->Deinitialize();
     m_pAnnouncementManager.reset();
 
     CServiceBroker::UnregisterJobManager();
@@ -1709,6 +1713,7 @@ bool CApplication::Stop(int exitCode)
   CLog::Log(LOGINFO, "Stopping player");
   const auto appPlayer = GetComponent<CApplicationPlayer>();
   appPlayer->ClosePlayer();
+  m_playerEvent.Set();
 
   // the stop message is no longer processed, so notify its listeners here
   static constexpr std::array playbackStopped{GUI_MSG_PLAYBACK_STOPPED, 0};
@@ -1794,6 +1799,12 @@ bool CApplication::Stop(int exitCode)
     CServiceBroker::GetAppMessenger()->Cleanup();
 
     m_ServiceManager->GetNetwork().NetworkMessage(CNetworkBase::SERVICES_DOWN, 0);
+
+#if defined(TARGET_ANDROID)
+    // Waits for calls from Java threads. After the messenger has stopped, so that they don't wait
+    // for this thread in turn.
+    CXBMCApp::SetKodiRunning(false);
+#endif
 
 #ifdef HAS_ZEROCONF
     if(CZeroconfBrowser::IsInstantiated())
@@ -1967,6 +1978,8 @@ bool CApplication::PlayFile(CFileItem item, const std::string& player, bool bRes
   const auto appPlayer{GetComponent<CApplicationPlayer>()};
   const auto stackHelper{GetComponent<CApplicationStackHelper>()};
 
+  m_cancelPlayback = false;
+
   if (!bRestart)
   {
     appPlayer->SetPlaySpeed(1);
@@ -2032,6 +2045,10 @@ bool CApplication::PlayFile(CFileItem item, const std::string& player, bool bRes
 
   VIDEO::GEOMETRY::MeasureContentGeometryBeforePlaybackBlocking(resolvedItem);
 
+  // The music can have queued its next song while this file was resolved
+  if (!bRestart)
+    m_nextPlaylistItem = -1;
+
   appPlayer->OpenFile(resolvedItem, appPlay.GetPlayerOptions(),
                       m_ServiceManager->GetPlayerCoreFactory(), appPlay.GetResolvedPlayer(), *this);
 
@@ -2062,6 +2079,11 @@ void CApplication::PlaybackCleanup()
     CGUIComponent *gui = CServiceBroker::GetGUI();
     if (gui)
       CServiceBroker::GetGUI()->GetAudioManager().Enable(true);
+
+    // The playlist player is yet to be told of the stop handled here, which isn't that of the file
+    // opened now
+    if (appPlayer->HasNextItem())
+      CServiceBroker::GetPlaylistPlayer().ResetPlaybackStarted();
     appPlayer->OpenNext(m_ServiceManager->GetPlayerCoreFactory());
   }
 
@@ -2146,7 +2168,8 @@ void CApplication::StopPlaying()
   if (gui)
   {
     const auto appPlayer = GetComponent<CApplicationPlayer>();
-    if (appPlayer->IsPlaying())
+    const bool hasNextItem{appPlayer->HasNextItem()};
+    if (appPlayer->IsPlaying() || hasNextItem)
     {
       {
         // let script threads into the GUI while we close, or they can deadlock us
@@ -2165,6 +2188,13 @@ void CApplication::StopPlaying()
         gui->GetWindowManager().PreviousWindow();
 
       g_partyModeManager.Disable();
+
+      // The file that waited never starts, so the playlist player doesn't take the stop for its own
+      if (hasNextItem)
+      {
+        CServiceBroker::GetPlaylistPlayer().Reset();
+        CServiceBroker::GetPlaylistPlayer().SetCurrentPlaylist(PLAYLIST::Id::TYPE_NONE);
+      }
     }
   }
 }
@@ -2403,6 +2433,9 @@ void CApplication::ProcessSlow()
 #ifdef TARGET_ANDROID
   // Pass the slow loop to droid
   CXBMCApp::Get().ProcessSlow();
+  // It can run Kodi's loop, which may have stopped Kodi
+  if (m_bStop)
+    return;
 #endif
 
   // check for any idle curl connections

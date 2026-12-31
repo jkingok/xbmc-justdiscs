@@ -73,7 +73,7 @@ CGUIDialogNetworkSetup::CGUIDialogNetworkSetup(void)
 {
   m_protocol = 0;
   m_confirmed = false;
-  m_loadType = KEEP_IN_MEMORY;
+  SetLoadType(KEEP_IN_MEMORY);
 }
 
 CGUIDialogNetworkSetup::~CGUIDialogNetworkSetup() = default;
@@ -158,7 +158,7 @@ bool CGUIDialogNetworkSetup::ShowAndGetNetworkAddress(std::string &path)
   dialog->Initialize();
   if (!dialog->SetPath(path))
   {
-    HELPERS::ShowOKDialogText(CVariant{ 10218 }, CVariant{ 39103 });
+    HELPERS::ShowOKDialogText(CVariant{10128}, CVariant{39103});
     return false;
   }
 
@@ -506,5 +506,5 @@ void CGUIDialogNetworkSetup::UpdateAvailableProtocols()
 #ifdef HAS_FILESYSTEM_NFS
   m_protocols.emplace_back(true, false, false, false, true, 0, "nfs", 20259, "");
 #endif
-  m_protocols.emplace_back(false, false, false, true, false, 8095, DISCD_PROTOCOL, 40878, "");
+  m_protocols.emplace_back(false, false, false, true, false, 8095, DISCD_PROTOCOL, 49009, "");
 }

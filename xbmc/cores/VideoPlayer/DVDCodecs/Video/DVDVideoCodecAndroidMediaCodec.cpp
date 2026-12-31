@@ -28,16 +28,18 @@
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "settings/lib/Setting.h"
-#include "utils/BitstreamConverter.h"
+#include "utils/BitStream/BitstreamConverter.h"
 #include "utils/CPUInfo.h"
 #include "utils/StringUtils.h"
 #include "utils/TimeUtils.h"
 #include "utils/log.h"
 #include "windowing/android/AndroidUtils.h"
+#include "windowing/android/WinSystemAndroidGLESContext.h"
 
 #include "platform/android/activity/JNIXBMCSurfaceTextureOnFrameAvailableListener.h"
 #include "platform/android/activity/XBMCApp.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <memory>
@@ -49,19 +51,23 @@
 #include <GLES2/gl2ext.h>
 #include <androidjni/ByteBuffer.h>
 #include <androidjni/MediaCodec.h>
-#include <androidjni/MediaCodecBufferInfo.h>
 #include <androidjni/MediaCodecCodecException.h>
 #include <androidjni/MediaCodecCryptoInfo.h>
 #include <androidjni/MediaCodecInfo.h>
 #include <androidjni/MediaCodecList.h>
 #include <androidjni/MediaCrypto.h>
+#include <androidjni/PackageManager.h>
 #include <androidjni/Surface.h>
 #include <androidjni/SurfaceTexture.h>
 #include <androidjni/UUID.h>
 
+#include <EGL/egl.h>
+
 extern "C"
 {
+#include <libavcodec/bsf.h>
 #include <libavutil/intreadwrite.h>
+#include <libavutil/opt.h>
 }
 
 using namespace KODI::MESSAGING;
@@ -79,45 +85,143 @@ enum MEDIACODEC_STATES
 };
 
 /*****************************************************************************/
+namespace
+{
+struct PendingTextureDeletes
+{
+  std::mutex mutex;
+  std::vector<GLuint> textures;
+  bool callbackPosted{false};
+};
+
+PendingTextureDeletes& GetPendingTextureDeletes()
+{
+  static PendingTextureDeletes pending;
+  return pending;
+}
+
+void CallbackDeleteTextures(void*)
+{
+  auto& pending = GetPendingTextureDeletes();
+  std::vector<GLuint> textures;
+  {
+    std::lock_guard lock(pending.mutex);
+    pending.callbackPosted = false;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT)
+      return;
+    textures.swap(pending.textures);
+  }
+  if (!textures.empty())
+    glDeleteTextures(static_cast<GLsizei>(textures.size()), textures.data());
+}
+} // namespace
+
+CMediaCodecSurfaceTexture::CMediaCodecSurfaceTexture(
+    unsigned int textureId, std::shared_ptr<CJNISurfaceTexture> surfaceTexture)
+  : m_textureId(textureId),
+    m_surfaceTexture(std::move(surfaceTexture))
+{
+}
+
+CMediaCodecSurfaceTexture::~CMediaCodecSurfaceTexture()
+{
+  if (m_surfaceTexture)
+  {
+    m_surfaceTexture->release();
+    xbmc_jnienv()->ExceptionClear();
+    m_surfaceTexture.reset();
+  }
+
+  if (m_textureId > 0)
+  {
+    const GLuint textureId = std::exchange(m_textureId, 0);
+    const auto messenger = CServiceBroker::GetAppMessenger();
+    if (messenger && messenger->IsProcessThread() && eglGetCurrentContext() != EGL_NO_CONTEXT)
+    {
+      FlushPendingDeletes();
+      glDeleteTextures(1, &textureId);
+    }
+    else
+    {
+      static ThreadMessageCallback callback{&CallbackDeleteTextures, nullptr};
+      auto& pending = GetPendingTextureDeletes();
+      bool postCallback = false;
+      {
+        std::lock_guard lock(pending.mutex);
+        pending.textures.push_back(textureId);
+        if (messenger && !pending.callbackPosted)
+        {
+          pending.callbackPosted = true;
+          postCallback = true;
+        }
+      }
+      if (postCallback)
+        messenger->PostMsg(TMSG_CALLBACK, -1, -1, &callback);
+    }
+  }
+}
+
+void CMediaCodecSurfaceTexture::FlushPendingDeletes()
+{
+  if (eglGetCurrentContext() == EGL_NO_CONTEXT)
+    return;
+
+  auto& pending = GetPendingTextureDeletes();
+  std::vector<GLuint> textures;
+  {
+    std::lock_guard lock(pending.mutex);
+    textures.swap(pending.textures);
+  }
+  if (!textures.empty())
+    glDeleteTextures(static_cast<GLsizei>(textures.size()), textures.data());
+}
+
 /*****************************************************************************/
 class CDVDMediaCodecOnFrameAvailable : public CEvent,
                                        public jni::CJNIXBMCSurfaceTextureOnFrameAvailableListener
 {
 public:
-  CDVDMediaCodecOnFrameAvailable(std::shared_ptr<CJNISurfaceTexture> &surfaceTexture)
-    : CJNIXBMCSurfaceTextureOnFrameAvailableListener()
-    , m_surfaceTexture(surfaceTexture)
+  explicit CDVDMediaCodecOnFrameAvailable(std::shared_ptr<CMediaCodecSurfaceTexture> surfaceTexture)
+    : CJNIXBMCSurfaceTextureOnFrameAvailableListener(),
+      m_surfaceTexture(std::move(surfaceTexture))
   {
-    m_surfaceTexture->setOnFrameAvailableListener(*this);
+    m_surfaceTexture->GetSurfaceTexture().setOnFrameAvailableListener(*this);
   }
 
   ~CDVDMediaCodecOnFrameAvailable() override
   {
     // unhook the callback
     CJNIXBMCSurfaceTextureOnFrameAvailableListener nullListener(jni::jhobject(NULL));
-    m_surfaceTexture->setOnFrameAvailableListener(nullListener);
+    m_surfaceTexture->GetSurfaceTexture().setOnFrameAvailableListener(nullListener);
   }
 
 protected:
-  void onFrameAvailable(CJNISurfaceTexture) override { Set(); }
+  void onFrameAvailable() override { Set(); }
 
 private:
-  std::shared_ptr<CJNISurfaceTexture> m_surfaceTexture;
+  std::shared_ptr<CMediaCodecSurfaceTexture> m_surfaceTexture;
 };
 
 /*****************************************************************************/
 /*****************************************************************************/
 void CMediaCodecVideoBuffer::Set(int bufferId,
-                                 int textureId,
-                                 std::shared_ptr<CJNISurfaceTexture> surfacetexture,
+                                 std::shared_ptr<CMediaCodecSurfaceTexture> surfacetexture,
                                  std::shared_ptr<CDVDMediaCodecOnFrameAvailable> frameready,
                                  std::shared_ptr<jni::CJNIXBMCVideoView> videoview)
 {
   m_bufferId = bufferId;
-  m_textureId = textureId;
   m_surfacetexture = std::move(surfacetexture);
   m_frameready = std::move(frameready);
   m_videoview = std::move(videoview);
+}
+
+void CMediaCodecVideoBuffer::Reset(std::shared_ptr<CMediaCodecSurfaceTexture>& surfaceTexture,
+                                   std::shared_ptr<CDVDMediaCodecOnFrameAvailable>& frameAvailable,
+                                   std::shared_ptr<jni::CJNIXBMCVideoView>& videoView)
+{
+  surfaceTexture = std::move(m_surfacetexture);
+  frameAvailable = std::move(m_frameready);
+  videoView = std::move(m_videoview);
 }
 
 bool CMediaCodecVideoBuffer::WaitForFrame(int millis)
@@ -174,14 +278,12 @@ int CMediaCodecVideoBuffer::GetBufferId() const
 
 int CMediaCodecVideoBuffer::GetTextureId() const
 {
-  // since m_texture never changes,
-  // we do not need a m_section lock here.
-  return m_textureId;
+  return m_surfacetexture ? static_cast<int>(m_surfacetexture->GetTextureId()) : 0;
 }
 
 void CMediaCodecVideoBuffer::GetTransformMatrix(float *textureMatrix)
 {
-  m_surfacetexture->getTransformMatrix(textureMatrix);
+  m_surfacetexture->GetSurfaceTexture().getTransformMatrix(textureMatrix);
 }
 
 void CMediaCodecVideoBuffer::UpdateTexImage()
@@ -199,7 +301,7 @@ void CMediaCodecVideoBuffer::UpdateTexImage()
   // on a CEvent to fire. 50ms seems to be a good max fallback.
   WaitForFrame(50);
 
-  m_surfacetexture->updateTexImage();
+  m_surfacetexture->GetSurfaceTexture().updateTexImage();
   if (xbmc_jnienv()->ExceptionCheck())
   {
     CLog::Log(LOGERROR, "CMediaCodecVideoBuffer::UpdateTexImage updateTexImage:ExceptionCheck");
@@ -264,9 +366,15 @@ CVideoBuffer* CMediaCodecVideoBufferPool::Get()
 
 void CMediaCodecVideoBufferPool::Return(int id)
 {
-  std::unique_lock lock(m_criticalSection);
-  m_videoBuffers[id]->ReleaseOutputBuffer(false, 0, this);
-  m_freeBuffers.push_back(id);
+  std::shared_ptr<CMediaCodecSurfaceTexture> surfaceTexture;
+  std::shared_ptr<CDVDMediaCodecOnFrameAvailable> frameReady;
+  std::shared_ptr<jni::CJNIXBMCVideoView> videoView;
+  {
+    std::unique_lock lock(m_criticalSection);
+    m_videoBuffers[id]->ReleaseOutputBuffer(false, 0, this);
+    m_videoBuffers[id]->Reset(surfaceTexture, frameReady, videoView);
+    m_freeBuffers.push_back(id);
+  }
 }
 
 std::shared_ptr<CJNIMediaCodec> CMediaCodecVideoBufferPool::GetMediaCodec()
@@ -374,6 +482,18 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
       hints.profile, hints.ptsinvalid, hints.codec_tag, hints.extradata.GetSize());
 
   m_render_surface = CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_VIDEOPLAYER_USEMEDIACODECSURFACE);
+
+  // Many TVs ignore the rotation that MediaCodec applies to the video surface.
+  // Without the surface, the renderer rotates the picture itself.
+  // Encrypted streams keep the surface, as secure decoders can only output to one.
+  if (m_render_surface && hints.orientation != 0 && !hints.cryptoSession &&
+      CXBMCApp::Get().GetPackageManager().hasSystemFeature(CJNIPackageManager::FEATURE_LEANBACK))
+  {
+    CLog::LogF(LOGINFO, "Video is rotated by {} degrees, not using MediaCodec (Surface)",
+               hints.orientation);
+    m_render_surface = false;
+  }
+
   m_state = MEDIACODEC_STATE_UNINITIALIZED;
   m_codecControlFlags = 0;
   m_hints = hints;
@@ -624,6 +744,10 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
           }
         }
       }
+
+      if (m_mime == "video/hevc" && !m_hints.cryptoSession &&
+          m_hints.colorTransferCharacteristic == AVCOL_TRC_ARIB_STD_B67)
+        OpenHlgFilter();
 
       break;
     }
@@ -953,6 +1077,7 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
 
 FAIL:
   m_InstanceGuard.exchange(false);
+  ReleaseSurfaceTexture();
   if (m_crypto)
   {
     delete m_crypto;
@@ -968,6 +1093,8 @@ FAIL:
   m_codec = nullptr;
 
   m_bitstream.reset();
+  av_bsf_free(&m_hlgFilter);
+  av_packet_free(&m_hlgPacket);
 
   return false;
 }
@@ -1019,6 +1146,8 @@ void CDVDVideoCodecAndroidMediaCodec::Dispose()
   }
 
   m_bitstream.reset();
+  av_bsf_free(&m_hlgFilter);
+  av_packet_free(&m_hlgPacket);
 
   m_opened = false;
 }
@@ -1101,6 +1230,11 @@ bool CDVDVideoCodecAndroidMediaCodec::AddData(const DemuxPacket &packet)
         pData = m_bitstream->GetConvertBuffer();
       }
 
+      uint8_t* unfilteredData = pData;
+      const size_t unfilteredSize = iSize;
+      if (m_hlgFilter)
+        FilterHlg(pData, iSize);
+
       if (m_state == MEDIACODEC_STATE_FLUSHED)
         m_state = MEDIACODEC_STATE_RUNNING;
 
@@ -1115,8 +1249,15 @@ bool CDVDVideoCodecAndroidMediaCodec::AddData(const DemuxPacket &packet)
         return false;
       }
 
-      size_t out_size = buffer.capacity();
-      if ((size_t)iSize > out_size)
+      const jlong cap = xbmc_jnienv()->GetDirectBufferCapacity(buffer.get_raw());
+      const size_t out_size = cap > 0 ? static_cast<size_t>(cap) : 0;
+      // The filter can add VUI fields to the SPS, don't truncate the packet because of that
+      if (iSize > out_size && unfilteredSize <= out_size)
+      {
+        pData = unfilteredData;
+        iSize = unfilteredSize;
+      }
+      if (iSize > out_size)
       {
         CLog::Log(LOGINFO, "CDVDVideoCodecAndroidMediaCodec::AddData: iSize({}) > size({})", iSize,
                   out_size);
@@ -1154,15 +1295,24 @@ bool CDVDVideoCodecAndroidMediaCodec::AddData(const DemuxPacket &packet)
         {
           case AV_CODEC_ID_VC1:
           {
-            if (iSize >= 4 && pData[0] == 0x00 && pData[1] == 0x00 && pData[2] == 0x01 && (pData[3] == 0x0d || pData[3] == 0x0f))
+            if (iSize >= 4 && pData[0] == 0x00 && pData[1] == 0x00 && pData[2] == 0x01 &&
+                (pData[3] == 0x0d || pData[3] == 0x0f))
               memcpy(dst_ptr, pData, iSize);
+            else if (out_size < 4)
+            {
+              CLog::Log(LOGERROR,
+                        "CDVDVideoCodecAndroidMediaCodec::AddData: VC-1 buffer too small ({})",
+                        out_size);
+              iSize = 0;
+            }
             else
             {
               dst_ptr[0] = 0x00;
               dst_ptr[1] = 0x00;
               dst_ptr[2] = 0x01;
               dst_ptr[3] = 0x0d;
-              memcpy(dst_ptr+4, pData, iSize);
+              iSize = std::min<size_t>(iSize, out_size - 4);
+              memcpy(dst_ptr + 4, pData, iSize);
               iSize += 4;
             }
 
@@ -1319,8 +1469,10 @@ void CDVDVideoCodecAndroidMediaCodec::Reset()
 
 bool CDVDVideoCodecAndroidMediaCodec::Reconfigure(CDVDStreamInfo &hints)
 {
-  // The codec and the bitstream converter are set up with the SPS/PPS of the extradata
-  if (m_hints.Equal(hints, CDVDStreamInfo::COMPARE_ALL & ~CDVDStreamInfo::COMPARE_ID))
+  // The codec and the bitstream converter are set up with the SPS/PPS of the extradata.
+  // The rotation is applied at configure time and Equal() does not compare it.
+  if (m_hints.orientation == hints.orientation &&
+      m_hints.Equal(hints, CDVDStreamInfo::COMPARE_ALL & ~CDVDStreamInfo::COMPARE_ID))
   {
     CLog::Log(LOGDEBUG, "CDVDVideoCodecAndroidMediaCodec::Reconfigure: true");
     m_hints = hints;
@@ -1474,6 +1626,11 @@ void CDVDVideoCodecAndroidMediaCodec::InjectExtraData(CJNIMediaFormat& mediaform
     size = m_bitstream->GetExtraSize();
     src_ptr = m_bitstream->GetExtraData();
   }
+  if (m_hlgFilter && m_hlgFilter->par_out->extradata_size > 0)
+  {
+    size = m_hlgFilter->par_out->extradata_size;
+    src_ptr = m_hlgFilter->par_out->extradata;
+  }
   // Allocate a byte buffer via allocateDirect in java instead of NewDirectByteBuffer,
   // since the latter doesn't allocate storage of its own, and we don't know how long
   // the codec uses the buffer.
@@ -1485,6 +1642,71 @@ void CDVDVideoCodecAndroidMediaCodec::InjectExtraData(CJNIMediaFormat& mediaform
   mediaformat.setByteBuffer("csd-0", bytebuffer);
 }
 
+// Some HLG broadcasts signal an SDR transfer in the SPS and HLG only in an
+// alternative transfer characteristics SEI that is not repeated with every
+// IRAP picture. Decoders that apply the SEI fall back to SDR at each IRAP,
+// which switches the display out of HLG until the next SEI. Rewrite the SPS
+// so that it signals HLG as well.
+void CDVDVideoCodecAndroidMediaCodec::OpenHlgFilter()
+{
+  const AVBitStreamFilter* filter = av_bsf_get_by_name("hevc_metadata");
+  if (!filter || av_bsf_alloc(filter, &m_hlgFilter) < 0)
+    return;
+
+  // The filter gets the same Annex B data as MediaCodec
+  const uint8_t* extradata = m_hints.extradata.GetData();
+  size_t size = m_hints.extradata.GetSize();
+  if (m_bitstream)
+  {
+    extradata = m_bitstream->GetExtraData();
+    size = static_cast<size_t>(m_bitstream->GetExtraSize());
+  }
+
+  AVCodecParameters* par = m_hlgFilter->par_in;
+  par->codec_id = AV_CODEC_ID_HEVC;
+  if (size > 0)
+  {
+    par->extradata = static_cast<uint8_t*>(av_mallocz(size + AV_INPUT_BUFFER_PADDING_SIZE));
+    if (par->extradata)
+    {
+      memcpy(par->extradata, extradata, size);
+      par->extradata_size = static_cast<int>(size);
+    }
+  }
+
+  if ((size > 0 && !par->extradata) ||
+      av_opt_set_int(m_hlgFilter, "transfer_characteristics", AVCOL_TRC_ARIB_STD_B67,
+                     AV_OPT_SEARCH_CHILDREN) < 0 ||
+      av_bsf_init(m_hlgFilter) < 0 || !(m_hlgPacket = av_packet_alloc()))
+  {
+    CLog::LogF(LOGERROR, "failed to set up the hevc_metadata filter");
+    av_bsf_free(&m_hlgFilter);
+    return;
+  }
+
+  CLog::LogF(LOGDEBUG, "signalling HLG in the HEVC SPS");
+}
+
+void CDVDVideoCodecAndroidMediaCodec::FilterHlg(uint8_t*& data, size_t& size)
+{
+  av_packet_unref(m_hlgPacket);
+  if (av_new_packet(m_hlgPacket, static_cast<int>(size)) < 0)
+    return;
+  memcpy(m_hlgPacket->data, data, size);
+
+  if (av_bsf_send_packet(m_hlgFilter, m_hlgPacket) < 0 ||
+      av_bsf_receive_packet(m_hlgFilter, m_hlgPacket) < 0)
+  {
+    // Pass the packet on unchanged
+    av_packet_unref(m_hlgPacket);
+    av_bsf_flush(m_hlgFilter);
+    return;
+  }
+
+  data = m_hlgPacket->data;
+  size = m_hlgPacket->size;
+}
+
 std::vector<uint8_t> CDVDVideoCodecAndroidMediaCodec::GetHDRStaticMetadata()
 {
   std::vector<uint8_t> metadata;
@@ -1493,34 +1715,40 @@ std::vector<uint8_t> CDVDVideoCodecAndroidMediaCodec::GetHDRStaticMetadata()
     // for more information, see CTA+861.3-A standard document
     static const double MAX_CHROMATICITY = 50000;
     static const double MAX_LUMINANCE = 10000;
-    metadata.resize(25);
-    metadata[0] = 0;
-    unsigned short* data = reinterpret_cast<unsigned short*>(&metadata[1]);
-    data[0] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[0][0]) * MAX_CHROMATICITY + 0.5);
-    data[1] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[0][1]) * MAX_CHROMATICITY + 0.5);
-    data[2] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[1][0]) * MAX_CHROMATICITY + 0.5);
-    data[3] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[1][1]) * MAX_CHROMATICITY + 0.5);
-    data[4] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[2][0]) * MAX_CHROMATICITY + 0.5);
-    data[5] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[2][1]) * MAX_CHROMATICITY + 0.5);
-    data[6] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->white_point[0]) * MAX_CHROMATICITY + 0.5);
-    data[7] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->white_point[1]) * MAX_CHROMATICITY + 0.5);
-    data[8] = static_cast<unsigned short>(av_q2d(m_hints.masteringMetadata->max_luminance) + 0.5);
-    data[9] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->min_luminance) * MAX_LUMINANCE + 0.5);
+    metadata.resize(25, 0);
+    uint16_t data[12]{};
+    if (m_hints.masteringMetadata->has_primaries)
+    {
+      data[0] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[0][0]) * MAX_CHROMATICITY + 0.5);
+      data[1] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[0][1]) * MAX_CHROMATICITY + 0.5);
+      data[2] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[1][0]) * MAX_CHROMATICITY + 0.5);
+      data[3] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[1][1]) * MAX_CHROMATICITY + 0.5);
+      data[4] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[2][0]) * MAX_CHROMATICITY + 0.5);
+      data[5] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[2][1]) * MAX_CHROMATICITY + 0.5);
+      data[6] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->white_point[0]) * MAX_CHROMATICITY + 0.5);
+      data[7] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->white_point[1]) * MAX_CHROMATICITY + 0.5);
+    }
+    if (m_hints.masteringMetadata->has_luminance)
+    {
+      data[8] = static_cast<uint16_t>(av_q2d(m_hints.masteringMetadata->max_luminance) + 0.5);
+      data[9] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->min_luminance) * MAX_LUMINANCE + 0.5);
+    }
     // we can have HDR content that does not provide content light level metadata
     if (m_hints.contentLightMetadata)
     {
-      data[10] = static_cast<unsigned short>(m_hints.contentLightMetadata->MaxCLL);
-      data[11] = static_cast<unsigned short>(m_hints.contentLightMetadata->MaxFALL);
+      data[10] = static_cast<uint16_t>(m_hints.contentLightMetadata->MaxCLL);
+      data[11] = static_cast<uint16_t>(m_hints.contentLightMetadata->MaxFALL);
     }
+    memcpy(metadata.data() + 1, data, sizeof(data));
   }
   return metadata;
 }
@@ -1777,7 +2005,8 @@ int CDVDVideoCodecAndroidMediaCodec::GetOutputPicture(void)
       m_videobuffer.videoBuffer->Release();
 
     m_videobuffer.videoBuffer = m_videoBufferPool->Get();
-    static_cast<CMediaCodecVideoBuffer*>(m_videobuffer.videoBuffer)->Set(index, m_textureId,  m_surfaceTexture, m_frameAvailable, m_jnivideoview);
+    static_cast<CMediaCodecVideoBuffer*>(m_videobuffer.videoBuffer)
+        ->Set(index, m_surfaceTexture, m_frameAvailable, m_jnivideoview);
 
     rtn = 1;
   }
@@ -1906,8 +2135,25 @@ void CDVDVideoCodecAndroidMediaCodec::InitSurfaceTexture(void)
   // we need m_surfaceTexture valid before then. Chicken, meet Egg.
   if (CServiceBroker::GetAppMessenger()->IsProcessThread())
   {
+    EGLDisplay eglDisplay = EGL_NO_DISPLAY;
+    bool boundTempContext = false;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT)
+    {
+      if (const auto* winSystem =
+              dynamic_cast<const CWinSystemAndroidGLESContext*>(CServiceBroker::GetWinSystem()))
+      {
+        eglDisplay = winSystem->GetEGLDisplay();
+        const EGLContext eglContext = winSystem->GetEGLContext();
+        if (eglDisplay != EGL_NO_DISPLAY && eglContext != EGL_NO_CONTEXT)
+          boundTempContext =
+              eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, eglContext) == EGL_TRUE;
+      }
+    }
+
+    CMediaCodecSurfaceTexture::FlushPendingDeletes();
+
     // localize GLuint so we do not spew gles includes in our header
-    GLuint texture_id;
+    GLuint texture_id{0};
 
     glGenTextures(1, &texture_id);
     glBindTexture(  GL_TEXTURE_EXTERNAL_OES, texture_id);
@@ -1916,12 +2162,16 @@ void CDVDVideoCodecAndroidMediaCodec::InitSurfaceTexture(void)
     glTexParameterf(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameterf(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(  GL_TEXTURE_EXTERNAL_OES, 0);
-    m_textureId = texture_id;
 
-    m_surfaceTexture = std::make_shared<CJNISurfaceTexture>(m_textureId);
+    if (boundTempContext)
+      eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+
+    auto surfaceTexture = std::make_shared<CJNISurfaceTexture>(texture_id);
+    m_surfaceTexture =
+        std::make_shared<CMediaCodecSurfaceTexture>(texture_id, std::move(surfaceTexture));
     // hook the surfaceTexture OnFrameAvailable callback
     m_frameAvailable = std::make_shared<CDVDMediaCodecOnFrameAvailable>(m_surfaceTexture);
-    m_jnivideosurface = CJNISurface(*m_surfaceTexture);
+    m_jnivideosurface = CJNISurface(m_surfaceTexture->GetSurfaceTexture());
   }
   else
   {
@@ -1942,16 +2192,14 @@ void CDVDVideoCodecAndroidMediaCodec::ReleaseSurfaceTexture(void)
 
   // it is safe to delete here even though these items
   // were created in the main thread instance
-  m_jnivideosurface = CJNISurface(jni::jhobject(NULL));
+  if (m_jnivideosurface)
+  {
+    m_jnivideosurface.release();
+    xbmc_jnienv()->ExceptionClear();
+    m_jnivideosurface = CJNISurface(jni::jhobject(NULL));
+  }
   m_frameAvailable.reset();
   m_surfaceTexture.reset();
-
-  if (m_textureId > 0)
-  {
-    GLuint texture_id = m_textureId;
-    glDeleteTextures(1, &texture_id);
-    m_textureId = 0;
-  }
 }
 
 void CDVDVideoCodecAndroidMediaCodec::UpdateFpsDuration()
@@ -2002,7 +2250,7 @@ void CDVDVideoCodecAndroidMediaCodec::surfaceDestroyed(CJNISurfaceHolder holder)
   }
 }
 
-void CDVDVideoCodecAndroidMediaCodec::onInputBufferAvailable(CJNIMediaCodec codec, int index)
+void CDVDVideoCodecAndroidMediaCodec::onInputBufferAvailable(int index)
 {
   std::lock_guard<std::mutex> lock(m_queueMutex);
   if (!m_acceptingCallbacks)
@@ -2011,9 +2259,9 @@ void CDVDVideoCodecAndroidMediaCodec::onInputBufferAvailable(CJNIMediaCodec code
   m_queueCond.notify_all();
 }
 
-void CDVDVideoCodecAndroidMediaCodec::onOutputBufferAvailable(CJNIMediaCodec codec,
-                                                              int index,
-                                                              CJNIMediaCodecBufferInfo info)
+void CDVDVideoCodecAndroidMediaCodec::onOutputBufferAvailable(int index,
+                                                              int64_t presentationTimeUs,
+                                                              int flags)
 {
   std::lock_guard<std::mutex> lock(m_queueMutex);
   if (!m_acceptingCallbacks)
@@ -2027,7 +2275,7 @@ void CDVDVideoCodecAndroidMediaCodec::onOutputBufferAvailable(CJNIMediaCodec cod
     m_pendingOutputFormat.reset();
     m_outputBuffers.push_back(std::move(fmtInfo));
   }
-  m_outputBuffers.push_back({index, info.presentationTimeUs(), info.flags(), std::nullopt});
+  m_outputBuffers.push_back({index, presentationTimeUs, flags, std::nullopt});
   m_queueCond.notify_all();
 };
 

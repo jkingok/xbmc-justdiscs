@@ -1,5 +1,6 @@
 set(SOURCES TestFFmpegImage.cpp
             TestGUIColorManager.cpp
+            TestGUIControl.cpp
             TestGUIControlFactory.cpp
             TestGUIControlProfiler.cpp
             TestGUIControlGroup.cpp
@@ -11,14 +12,17 @@ set(SOURCES TestFFmpegImage.cpp
             TestGUIFontManager.cpp
             TestGUIFontTTF.cpp
             TestGUIImage.cpp
+            TestGUIIncludes.cpp
             TestGUIPanelContainer.cpp
             TestGUILabel.cpp
             TestGUIListItemLayout.cpp
+            TestGUITextBox.cpp
             TestGUITextLayout.cpp
             TestGUITexture.cpp
             TestLibraryGUIInfo.cpp
             TestGUIWindowAnimations.cpp
             TestGUIWindowOnAction.cpp
+            TestGUIWindowOnMessage.cpp
             TestSkinMapManager.cpp
 )
 
