@@ -1056,6 +1056,12 @@ void CGUIWindowVideoBase::LoadVideoInfo(CFileItemList& items,
     {
       pItem->UpdateInfo(*match, replaceLabels, MultipleEpisodes::GROUP_MULTIPLE_EPISODES);
 
+      // The title alone doesn't tell songs by different artists apart
+      if (replaceLabels && content == MEDIA::CONTENT::MUSICVIDEOS && pItem->HasVideoInfoTag() &&
+          !pItem->GetVideoInfoTag()->m_artist.empty())
+        pItem->SetLabel(StringUtils::Join(pItem->GetVideoInfoTag()->m_artist, " / ") + " - " +
+                        pItem->GetLabel());
+
       if (match->HasProperty("episodes") && !pItem->GetPath().empty())
       {
         CURL url("episodes://");

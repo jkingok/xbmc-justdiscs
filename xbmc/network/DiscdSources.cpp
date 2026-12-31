@@ -13,6 +13,8 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "XBDateTime.h"
+#include "addons/AddonManager.h"
+#include "addons/Scraper.h"
 #include "events/EventLog.h"
 #include "events/NotificationEvent.h"
 #include "filesystem/CurlFile.h"
@@ -33,6 +35,9 @@
 #include "utils/URIUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
+#include "video/VideoDatabase.h"
+#include "video/VideoInfoScanner.h"
+#include "video/VideoLibraryQueue.h"
 
 #include <algorithm>
 #include <chrono>
@@ -91,6 +96,13 @@ private:
   int64_t m_milliseconds;
 };
 
+// Folders of music videos, and when what's in them last changed
+struct MusicVideos
+{
+  std::vector<std::string> paths;
+  int64_t changed{0};
+};
+
 struct Update
 {
   KODI::MESSAGING::ThreadMessageCallback message;
@@ -124,6 +136,15 @@ std::string GetStatus(const CVariant& drive)
   return status;
 }
 
+std::string GetFolder(const std::string& path, std::string folder)
+{
+  StringUtils::TrimLeft(folder, "/");
+  URIUtils::AddSlashAtEnd(folder);
+  CURL url{path};
+  url.SetFileName(folder);
+  return url.Get();
+}
+
 Shares GetShares(const std::string& name, const std::string& path, const CVariant& status)
 {
   Shares shares;
@@ -139,19 +160,55 @@ Shares GetShares(const std::string& name, const std::string& path, const CVarian
 
   for (auto it = status["shares"].begin_array(); it != status["shares"].end_array(); ++it)
   {
-    std::string folder{(*it)["path"].asString()};
-    StringUtils::TrimLeft(folder, "/");
-    URIUtils::AddSlashAtEnd(folder);
-    CURL url{path};
-    url.SetFileName(folder);
-
+    const std::string folder{GetFolder(path, (*it)["path"].asString())};
     const std::string type{(*it)["type"].asString()};
     if (type == "video")
-      shares.videos.emplace((*it)["name"].asString(), url.Get());
+      shares.videos.emplace((*it)["name"].asString(), folder);
     else if (type == "music")
-      shares.music.emplace((*it)["name"].asString(), url.Get());
+      shares.music.emplace((*it)["name"].asString(), folder);
   }
   return shares;
+}
+
+MusicVideos GetMusicVideos(const std::string& path, const CVariant& status)
+{
+  const CVariant& listed{status["music_videos"]};
+  MusicVideos musicVideos;
+  musicVideos.changed = listed["changed"].asInteger();
+  for (auto it = listed["paths"].begin_array(); it != listed["paths"].end_array(); ++it)
+    musicVideos.paths.emplace_back(GetFolder(path, it->asString()));
+  return musicVideos;
+}
+
+// Has the library read their NFO files. Content that someone chose for a folder is left alone.
+bool ScanMusicVideos(const std::vector<std::string>& paths)
+{
+  CVideoDatabase database;
+  if (!database.Open())
+    return false;
+
+  ADDON::AddonPtr addon;
+  if (!CServiceBroker::GetAddonMgr().GetAddon(
+          "metadata.local", addon, ADDON::ScraperTypeFromContent(ADDON::ContentType::MUSICVIDEOS),
+          ADDON::OnlyEnabled::CHOICE_YES))
+    return false;
+  const auto scraper{std::dynamic_pointer_cast<ADDON::CScraper>(addon)};
+  if (!scraper)
+    return false;
+
+  for (const std::string& path : paths)
+  {
+    KODI::VIDEO::SScanSettings settings;
+    bool foundDirectly{false};
+    database.GetScraperForPath(path, settings, foundDirectly);
+    if (!foundDirectly && !settings.exclude)
+    {
+      scraper->SetPathSettings(ADDON::ContentType::MUSICVIDEOS, "");
+      database.SetScraperForPath(path, scraper, {});
+    }
+    CVideoLibraryQueue::GetInstance().ScanLibrary(path, false, false);
+  }
+  return true;
 }
 
 bool GetDiscdStatus(const std::string& path, CVariant& status)
@@ -318,6 +375,7 @@ void CDiscdSources::Process()
   Sources known;
   std::map<std::string, Shares> shares; // by the discd's path
   std::map<std::string, int64_t> logged; // when its last known log line was written
+  std::map<std::string, int64_t> scanned; // when its music videos had changed
   while (!m_bStop)
   {
     Sources found;
@@ -350,6 +408,13 @@ void CDiscdSources::Process()
         AddDrives(status, drives);
         AddLog(name, status, logged[path], log);
         shares[path] = GetShares(name, path, status);
+
+        const MusicVideos musicVideos{GetMusicVideos(path, status)};
+        const auto last{scanned.find(path)};
+        if (!musicVideos.paths.empty() &&
+            (last == scanned.end() || last->second != musicVideos.changed) &&
+            ScanMusicVideos(musicVideos.paths))
+          scanned[path] = musicVideos.changed;
       }
       videos.insert(shares[path].videos.begin(), shares[path].videos.end());
       music.insert(shares[path].music.begin(), shares[path].music.end());
