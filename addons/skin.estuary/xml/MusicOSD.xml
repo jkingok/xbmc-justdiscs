@@ -226,6 +226,14 @@
 					<visible>![MusicPlayer.Content(LiveTV) | MusicPartyMode.Enabled]</visible>
 					<onclick>PlayerControl(Random)</onclick>
 				</control>
+				<control type="radiobutton" id="70056">
+					<include content="OSDButton">
+						<param name="texture" value="osd/fullscreen/buttons/help.png"/>
+					</include>
+					<onclick>Dialog.Close(MusicOSD)</onclick>
+					<onclick>ActivateWindow(1111)</onclick>
+					<visible>!System.Platform.IOS</visible>
+				</control>
 				<control type="radiobutton" id="70048">
 					<include content="OSDButton">
 						<param name="texture" value="osd/fullscreen/buttons/settings.png"/>

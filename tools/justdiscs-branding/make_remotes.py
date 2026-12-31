@@ -152,6 +152,7 @@ def main():
     badge(os.path.join(folder, "badge.png"))
     help_icon(args.font, os.path.join(media, "icons/settings/help.png"), 256, 0.24)
     help_icon(args.font, os.path.join(media, "icons/help.png"), 80, 0.46)
+    help_icon(args.font, os.path.join(media, "osd/fullscreen/buttons/help.png"), 128, 0.32)
 
 
 if __name__ == "__main__":

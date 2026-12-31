@@ -2,8 +2,17 @@
 <window id="1111">
 	<defaultcontrol always="true">9000</defaultcontrol>
 	<backgroundcolor>background</backgroundcolor>
+	<onload condition="Player.HasVideo">SetFocus(9000,1,absolute)</onload>
+	<onload condition="Player.HasVideo + String.Contains(Player.Filenameandpath,bluray)">SetFocus(9000,2,absolute)</onload>
+	<onload condition="Player.HasVideo + VideoPlayer.Content(musicvideos)">SetFocus(9000,5,absolute)</onload>
+	<onload condition="Player.HasAudio">SetFocus(9000,4,absolute)</onload>
 	<controls>
 		<include>DefaultBackground</include>
+		<control type="image">
+			<include>FullScreenDimensions</include>
+			<texture colordiffuse="D8000000">colors/white.png</texture>
+			<visible>Player.HasVideo</visible>
+		</control>
 		<control type="group">
 			<include>OpenClose_Right</include>
 			<!-- The buttons as set in customcontroller.SiriRemote.xml and keyboard.xml -->
@@ -19,7 +28,7 @@
 			<control type="list" id="9000">
 				<top>240</top>
 				<width>462</width>
-				<height>380</height>
+				<height>570</height>
 				<onup>9000</onup>
 				<ondown>9000</ondown>
 				<onleft>noop</onleft>
@@ -60,17 +69,27 @@
 					<item>
 						<label>$LOCALIZE[31702]</label>
 						<onclick>noop</onclick>
-						<property name="page">video</property>
+						<property name="page">dvd</property>
 					</item>
 					<item>
 						<label>$LOCALIZE[31703]</label>
 						<onclick>noop</onclick>
-						<property name="page">menu</property>
+						<property name="page">bluray</property>
 					</item>
 					<item>
 						<label>$LOCALIZE[31704]</label>
 						<onclick>noop</onclick>
-						<property name="page">music</property>
+						<property name="page">menu</property>
+					</item>
+					<item>
+						<label>$LOCALIZE[31705]</label>
+						<onclick>noop</onclick>
+						<property name="page">cd</property>
+					</item>
+					<item>
+						<label>$LOCALIZE[31706]</label>
+						<onclick>noop</onclick>
+						<property name="page">karaoke</property>
 					</item>
 				</content>
 			</control>
