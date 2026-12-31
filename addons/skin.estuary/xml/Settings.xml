@@ -46,9 +46,10 @@
 						<icon>icons/settings/filemanager.png</icon>
 					</item>
 					<item>
-						<label>$LOCALIZE[24001]</label>
-						<onclick>ActivateWindow(addonbrowser)</onclick>
-						<icon>icons/settings/addons.png</icon>
+						<label>$LOCALIZE[31700]</label>
+						<onclick>ActivateWindow(1111)</onclick>
+						<icon>icons/settings/help.png</icon>
+						<visible>!System.Platform.IOS</visible>
 					</item>
 					<item>
 						<label>$LOCALIZE[138]</label>

@@ -1026,3 +1026,198 @@ msgstr ""
 msgctxt "#31618"
 msgid "Add a source that points at your disc images, such as an HTTP folder of ISO files, to start playing discs."
 msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31700"
+msgid "Help"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31701"
+msgid "Finding a disc"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31702"
+msgid "Watching"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31703"
+msgid "Disc menus"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31704"
+msgid "Listening"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31705"
+msgid "Ring"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31706"
+msgid "Move around, a swipe works too"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31707"
+msgid "Centre"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31708"
+msgid "Open or play"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31709"
+msgid "Centre, held"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31710"
+msgid "More choices for the item"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31711"
+msgid "Back"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31712"
+msgid "Go back, or leave JustDiscs from the home screen"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31713"
+msgid "Play/pause"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31714"
+msgid "Pause or carry on"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31715"
+msgid "Play/pause, held"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31716"
+msgid "Stop"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31717"
+msgid "Ring, left or right"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31718"
+msgid "Jump back or ahead"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31719"
+msgid "Ring, up or down"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31720"
+msgid "JustDiscs' own volume"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31721"
+msgid "Show the controls: disc menu, sound, subtitles"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31722"
+msgid "Back to the list, the video plays on"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31723"
+msgid "Play/pause, twice"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31724"
+msgid "Next audio track"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31725"
+msgid "Choose"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31726"
+msgid "One menu up"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31727"
+msgid "Previous or next song"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31728"
+msgid "Show the controls"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31729"
+msgid "Back to the list, the music plays on"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31730"
+msgid "Move around"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31731"
+msgid "Go back"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31732"
+msgid "Back, held"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31733"
+msgid "To the home screen"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31734"
+msgid "Next or previous chapter"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31735"
+msgid "Ring, up held"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31736"
+msgid "Ring, down held"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31737"
+msgid "Next subtitles"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31738"
+msgid "Next or previous song"
+msgstr ""
