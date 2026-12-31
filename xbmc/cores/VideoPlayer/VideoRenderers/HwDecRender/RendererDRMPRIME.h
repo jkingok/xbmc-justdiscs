@@ -16,7 +16,7 @@ class CVideoLayerBridgeDRMPRIME;
 class CRendererDRMPRIME : public CBaseRenderer
 {
 public:
-  CRendererDRMPRIME() = default;
+  CRendererDRMPRIME();
   ~CRendererDRMPRIME() override;
 
   // Registration
@@ -54,6 +54,9 @@ private:
   bool m_bConfigured = false;
   int m_iLastRenderBuffer = -1;
   CRect m_planeDestRect;
+  //! \brief The rectangles last given to the video plane.
+  CRect m_shownSourceRect;
+  CRect m_shownDestRect;
 
   std::shared_ptr<CVideoLayerBridgeDRMPRIME> m_videoLayerBridge;
 

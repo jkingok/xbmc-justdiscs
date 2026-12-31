@@ -123,6 +123,7 @@ protected:
     Primary,
     Emoji,
     Symbols,
+    Text,
   };
 
   struct Glyph
@@ -158,11 +159,8 @@ protected:
   {
     unsigned int m_startOffset;
     unsigned int m_endOffset;
-    hb_buffer_t* m_buffer;
     hb_script_t m_script;
     FontFace m_fontFace;
-    hb_glyph_info_t* m_glyphInfos;
-    hb_glyph_position_t* m_glyphPositions;
   };
 
   void AddReference();
@@ -277,6 +275,10 @@ protected:
   int m_borderRadius{0}; // in pixels, for glyphs without outlines to stroke
 
   hb_font_t* m_hbFont{nullptr};
+  hb_buffer_t* m_hbBuffer{nullptr};
+  std::vector<hb_script_t> m_scripts;
+  std::vector<FontFace> m_fontFaces;
+  std::vector<RunInfo> m_runs;
 
   // fallback for emoji the font has no glyphs for
   FT_Face m_emojiFace{nullptr};
@@ -284,6 +286,10 @@ protected:
 
   FT_Face m_symbolsFace{nullptr};
   hb_font_t* m_hbSymbolsFont{nullptr};
+
+  // Kodi's own font, for letters neither the font nor the emoji and symbol fonts have
+  FT_Face m_textFace{nullptr};
+  hb_font_t* m_hbTextFont{nullptr};
 
   float m_originX{0.0f};
   float m_originY{0.0f};

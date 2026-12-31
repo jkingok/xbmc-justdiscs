@@ -46,6 +46,7 @@
 #include "video/VideoUtils.h"
 #include "video/geometry/ContentGeometryRecord.h"
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 
@@ -62,7 +63,7 @@ void CApplicationPlayerCallback::OnPlayBackEnded()
   CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(msg);
 }
 
-namespace
+namespace KODI::APPLICATION
 {
 bool ShouldUpdateStreamDetails(const CFileItem& file)
 {
@@ -71,13 +72,17 @@ bool ShouldUpdateStreamDetails(const CFileItem& file)
                             URIUtils::IsBlurayMenuPath(file.GetDynPath()) ||
                             NETWORK::IsInternetStream(file)};
 
+  // A library item from an add-on can't be probed when scanned, as its file is the add-on's url
+  const bool isAddonLibraryItem{file.HasVideoInfoTag() && file.GetVideoInfoTag()->m_iDbId > 0 &&
+                                URIUtils::IsPlugin(file.GetVideoInfoTag()->m_strFileNameAndPath)};
+
   // Stream details may be already set from a previous playback or nfo
   const bool hasNoStreamDetails{!file.HasVideoInfoTag() ||
                                 !file.GetVideoInfoTag()->HasStreamDetails()};
 
-  return hasNoStreamDetails && isDiscOrStream;
+  return hasNoStreamDetails && (isDiscOrStream || isAddonLibraryItem);
 }
-} // namespace
+} // namespace KODI::APPLICATION
 
 void CApplicationPlayerCallback::OnPlayBackStarted(const CFileItem& file)
 {
@@ -85,7 +90,7 @@ void CApplicationPlayerCallback::OnPlayBackStarted(const CFileItem& file)
   std::shared_ptr<CFileItem> itemCurrentFile;
 
   // check if VideoPlayer should set file item stream details from its current streams
-  if (ShouldUpdateStreamDetails(file))
+  if (APPLICATION::ShouldUpdateStreamDetails(file))
   {
     auto& components = CServiceBroker::GetAppComponents();
     const auto appPlayer = components.GetComponent<CApplicationPlayer>();
@@ -155,7 +160,7 @@ void UpdateRemovableBlurayPath(CFileItem& fileItem, bool updateStreamDetails)
       if (!url.Get().empty())
       {
         url.SetFileName(fileUrl.GetFileName());
-        fileItem.SetPath(url.Get());
+        fileItem = CFileItem{fileItem, url.Get()};
         fileItem.SetDynPath("");
 #ifdef HAS_OPTICAL_DRIVE
         CServiceBroker::GetMediaManager().ResetBlurayPlaylistStatus();
@@ -306,6 +311,31 @@ bool IsFinished(double timeInSeconds, double totalTimeInSeconds)
   constexpr double FINISH_THRESHOLD{1.0}; // 1 second from end is considered finished
   return totalTimeInSeconds > 0.0 && (totalTimeInSeconds - timeInSeconds) <= FINISH_THRESHOLD;
 }
+} // namespace
+
+namespace KODI::APPLICATION
+{
+void UpdateTimedStackBookmark(CBookmark& bookmark,
+                              const CFileItem& file,
+                              const std::shared_ptr<CApplicationStackHelper>& stackHelper)
+{
+  const bool partFinished{IsFinished(bookmark.timeInSeconds, bookmark.totalTimeInSeconds)};
+  stackHelper->SetCurrentPartFinished(partFinished);
+
+  ConvertRelativeStackTimesToAbsolute(bookmark, file, stackHelper);
+
+  // The time of a disc's title that finished is past any end (see CVideoPlayer::UpdateClosingItem),
+  // which would finish the whole stack
+  if (const int nextPart{stackHelper->GetStackPartNumber(file) + 1};
+      partFinished && nextPart < stackHelper->GetTotalPartNumbers())
+    bookmark.timeInSeconds = std::min(
+        bookmark.timeInSeconds,
+        static_cast<double>(stackHelper->GetStackPartStartTime(nextPart).count()) / 1000.0);
+}
+} // namespace KODI::APPLICATION
+
+namespace
+{
 
 void UpdateStackAndItem(const CFileItem& file,
                         CFileItem& fileItem,
@@ -339,10 +369,9 @@ void UpdateStackAndItem(const CFileItem& file,
     }
 
     // Also update video info tag with total time of the stack (as this is read for the library display)
-    fileItem.GetVideoInfoTag()->m_streamDetails.SetVideoDuration(
-        0, static_cast<int>(
-               std::chrono::duration_cast<std::chrono::seconds>(stackHelper->GetStackTotalTime())
-                   .count()));
+    fileItem.GetVideoInfoTag()->m_streamDetails.SetAllVideoDurations(static_cast<int>(
+        std::chrono::duration_cast<std::chrono::seconds>(stackHelper->GetStackTotalTime())
+            .count()));
 
     // Update bookmark
     if (!APPLICATION::UpdateDiscStackBookmark(bookmark, file, stackHelper))
@@ -351,10 +380,7 @@ void UpdateStackAndItem(const CFileItem& file,
   }
   else
   {
-    stackHelper->SetCurrentPartFinished(
-        IsFinished(bookmark.timeInSeconds, bookmark.totalTimeInSeconds));
-
-    ConvertRelativeStackTimesToAbsolute(bookmark, file, stackHelper);
+    APPLICATION::UpdateTimedStackBookmark(bookmark, file, stackHelper);
   }
 }
 

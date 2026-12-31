@@ -45,6 +45,7 @@
 
 #ifdef HAS_ZEROCONF
 #include "network/Zeroconf.h"
+#include "network/ZeroconfBrowser.h"
 #endif // HAS_ZEROCONF
 
 #ifdef HAS_UPNP
@@ -583,6 +584,11 @@ void CNetworkServices::Start()
   StartAirPlayServer();
   StartRss();
   StartWSDiscovery();
+
+#if defined(HAS_ZEROCONF) && defined(HAS_FILESYSTEM_SMB) && !defined(TARGET_WINDOWS)
+  // smb:// also lists the SMB servers announced over mDNS, find them before it is opened
+  CZeroconfBrowser::GetInstance()->Start();
+#endif
 }
 
 void CNetworkServices::Stop(bool bWait)
@@ -777,8 +783,10 @@ bool CNetworkServices::StartAirPlayServer()
 
 #ifdef HAS_ZEROCONF
   std::vector<std::pair<std::string, std::string> > txt;
-  CNetworkInterface* iface = CServiceBroker::GetNetwork().GetFirstConnectedInterface();
-  txt.emplace_back("deviceid", iface != nullptr ? iface->GetMacAddress() : "FF:FF:FF:FF:FF:F2");
+  std::string deviceId = CServiceBroker::GetNetwork().GetMacAddress();
+  if (deviceId.empty())
+    deviceId = "FF:FF:FF:FF:FF:F2";
+  txt.emplace_back("deviceid", deviceId);
   txt.emplace_back("model", "Xbmc,1");
   txt.emplace_back("srcvers", AIRPLAY_SERVER_VERSION_STR);
 

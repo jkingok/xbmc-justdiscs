@@ -36,10 +36,12 @@
 #include "utils/log.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -115,6 +117,33 @@ std::optional<CLanguageTag> LanguageInTitle(std::string_view title)
     return std::nullopt;
 
   return CLanguageTag::TryParse(std::string{title.substr(begin + 1, end - begin - 1)});
+}
+
+/*!
+ * \brief The URL FFmpeg is given for a file it reads through Kodi: for a probe of an MP4, the
+ * file's path without its protocol and user details ("//server/share/file.mp4"), else its path.
+ *
+ * As FFmpeg ends reading an MP4's header, it sizes its read buffer, and how far it reads on rather
+ * than seeks, for a network protocol by walking every pair of the file's streams over their index
+ * (ff_configure_buffers_for_index()), which takes seconds on a slow CPU for a file with dozens of
+ * subtitle tracks. It skips that for a local file, and takes a URL for one where it doesn't start
+ * with a protocol. FFmpeg opens nothing by this URL (it would for external tracks, which are off).
+ * Without the walk, a probe that reads frames reads less and seeks a little more.
+ */
+std::string UrlForFFmpeg(const std::string& path, const AVInputFormat* format, bool fileinfo)
+{
+  if (!fileinfo || !format || !format->name ||
+      std::string_view{format->name} != "mov,mp4,m4a,3gp,3g2,mj2")
+    return path;
+
+  const CURL url{path};
+  if (url.GetProtocol().empty())
+    return path;
+
+  const std::string withoutUserDetails{url.GetWithoutUserDetails()};
+  const std::size_t slashes = withoutUserDetails.find("//");
+  return slashes == std::string::npos ? "/" + withoutUserDetails
+                                      : withoutUserDetails.substr(slashes);
 }
 } // namespace
 
@@ -483,7 +512,8 @@ bool CDVDDemuxFFmpeg::Open(const std::shared_ptr<CDVDInputStream>& pInput, bool 
       av_dict_set_int(&options, "sample_rate", samplerate, 0);
     }
 
-    if (avformat_open_input(&m_pFormatContext, strFile.c_str(), iformat, &options) < 0)
+    const std::string ffmpegUrl{UrlForFFmpeg(strFile, iformat, fileinfo)};
+    if (avformat_open_input(&m_pFormatContext, ffmpegUrl.c_str(), iformat, &options) < 0)
     {
       CLog::Log(LOGERROR, "{} - Error, could not open file {}", __FUNCTION__,
                 CURL::GetRedacted(strFile));
@@ -740,6 +770,7 @@ bool CDVDDemuxFFmpeg::Open(const std::shared_ptr<CDVDInputStream>& pInput, bool 
 
 void CDVDDemuxFFmpeg::Dispose()
 {
+  m_seekPosition.reset();
   m_pkt.result = -1;
   av_packet_unref(&m_pkt.pkt);
 
@@ -777,6 +808,7 @@ bool CDVDDemuxFFmpeg::Reset()
 
 void CDVDDemuxFFmpeg::Flush()
 {
+  m_seekPosition.reset();
   if (m_pFormatContext)
   {
     if (m_pFormatContext->pb)
@@ -1073,8 +1105,7 @@ double CDVDDemuxFFmpeg::ConvertTimestamp(int64_t pts, int den, int num)
   double timestamp = (double)pts * num / den;
   double starttime = 0.0;
 
-  const std::shared_ptr<CDVDInputStream::IMenus> menuInterface =
-      std::dynamic_pointer_cast<CDVDInputStream::IMenus>(m_pInput);
+  auto* menuInterface = m_pInput->GetIMenus();
   if ((!menuInterface || menuInterface->GetSupportedMenuType() != MenuType::NATIVE) &&
       m_pFormatContext->start_time != static_cast<int64_t>(AV_NOPTS_VALUE))
   {
@@ -1278,7 +1309,11 @@ DemuxPacket* CDVDDemuxFFmpeg::ReadInternal(bool keep)
                                               stream->time_base.den);
           pPacket->m_keyFrame = (m_pkt.pkt.flags & AV_PKT_FLAG_KEY) != 0;
 
-          CDVDDemuxUtils::StoreSideData(pPacket, &m_pkt.pkt);
+          if (!keep)
+          {
+            pPacket->pSideData = std::exchange(m_pkt.pkt.side_data, nullptr);
+            pPacket->iSideDataElems = std::exchange(m_pkt.pkt.side_data_elems, 0);
+          }
 
           CDVDInputStream::IDisplayTime* inputStream = m_pInput->GetIDisplayTime();
           if (inputStream)
@@ -1399,8 +1434,15 @@ void CDVDDemuxFFmpeg::FlushInputSeek()
 #endif
 }
 
+bool CDVDDemuxFFmpeg::CanSeek()
+{
+  return m_pInput && (m_pInput->GetIPosTime() || m_pInput->Seek(0, DVDSTREAM_SEEK_POSSIBLE) ||
+                      m_pInput->IsStreamType(DVDSTREAM_TYPE_FFMPEG));
+}
+
 bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
 {
+  m_seekPosition.reset();
   bool hitEnd = false;
 
   if (!m_pInput)
@@ -1429,7 +1471,7 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
     return true;
   }
 
-  if (!m_pInput->Seek(0, DVDSTREAM_SEEK_POSSIBLE) && !m_pInput->IsStreamType(DVDSTREAM_TYPE_FFMPEG))
+  if (!CanSeek())
   {
     CLog::Log(LOGDEBUG, "{} - input stream reports it is not seekable", __FUNCTION__);
     return false;
@@ -1461,8 +1503,7 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
     }
 
     AVStream* st = m_pFormatContext->streams[m_seekStream];
-    seek_pts = av_rescale(static_cast<int64_t>(m_startTime + time / 1000), st->time_base.den,
-                          st->time_base.num);
+    seek_pts = llrint((m_startTime + time / 1000) * st->time_base.den / st->time_base.num);
   }
   else if (m_pFormatContext->start_time != (int64_t)AV_NOPTS_VALUE && !ismp3 && !m_bSup)
     seek_pts += m_pFormatContext->start_time;
@@ -1473,18 +1514,18 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
 
     // mp3 and .sup get no start_time added to seek_pts above, so the threshold has none either
     int64_t starttime = (ismp3 || m_bSup) ? 0 : m_pFormatContext->start_time;
+    int64_t target = seek_pts;
     if (m_checkTransportStream)
     {
-      AVStream* st = m_pFormatContext->streams[m_seekStream];
-      starttime =
-          av_rescale(static_cast<int64_t>(m_startTime), st->time_base.num, st->time_base.den);
+      starttime = llrint(m_startTime * AV_TIME_BASE);
+      target = llrint((m_startTime + time / 1000) * AV_TIME_BASE);
     }
 
     // an unknown timing is AV_NOPTS_VALUE, i.e. INT64_MIN, and would put the threshold
     // below every possible target
     const bool timingsKnown =
         m_pFormatContext->duration > 0 && starttime != static_cast<int64_t>(AV_NOPTS_VALUE);
-    const bool beyondEof = timingsKnown && seek_pts >= (m_pFormatContext->duration + starttime);
+    const bool beyondEof = timingsKnown && target >= (m_pFormatContext->duration + starttime);
 
     // a duration derived from the bitrate undershoots on VBR content, so it is no boundary
     // to decide a seek on
@@ -1493,8 +1534,8 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
 
     // past the end there is no index entry to seek to, so av_seek_frame() scans the rest of
     // the file packet by packet before failing - minutes on a network source. The outcome is
-    // known here, so skip it. Not for transport streams (target in ticks vs duration in
-    // AV_TIME_BASE units) or realtime sources (the file may have grown past its duration).
+    // known here, so skip it. Not for transport streams (av_seek_frame() stops at the last
+    // packet) or realtime sources (the file may have grown past its duration).
     const bool skipSeek =
         beyondEof && durationIsMeasured && !m_checkTransportStream && !m_pInput->IsRealtime();
 
@@ -1517,7 +1558,15 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
         // force eof
         // files of realtime streams may grow
         if (!m_pInput->IsRealtime())
+        {
           m_pInput->Close();
+          // drop what was read ahead from the input, or it is still played out
+          if (m_ioContext)
+          {
+            avio_flush(m_ioContext);
+            avformat_flush(m_pFormatContext);
+          }
+        }
         else
           ret = 0;
       }
@@ -1557,6 +1606,12 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
     CLog::Log(LOGDEBUG, "{} - seek ended up on time {}", __FUNCTION__,
               (int)(m_currentPts / DVD_TIME_BASE * 1000));
 
+  // Only a video landing tells where decoding can start.
+  if (ret >= 0 && !hitEnd && m_currentPts != DVD_NOPTS_VALUE && m_pkt.result >= 0 &&
+      static_cast<unsigned int>(m_pkt.pkt.stream_index) < m_pFormatContext->nb_streams &&
+      m_pFormatContext->streams[m_pkt.pkt.stream_index]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+    m_seekPosition = m_currentPts;
+
   // in this case the start time is requested time
   if (startpts)
     *startpts = DVD_MSEC_TO_TIME(time);
@@ -1574,6 +1629,7 @@ bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
 
 bool CDVDDemuxFFmpeg::SeekByte(int64_t pos)
 {
+  m_seekPosition.reset();
   std::unique_lock lock(m_critSection);
   int ret = av_seek_frame(m_pFormatContext, -1, pos, AVSEEK_FLAG_BYTE);
 
@@ -2308,6 +2364,33 @@ CDemuxStream* CDVDDemuxFFmpeg::AddStream(int streamIdx)
         delete stream;
         return nullptr;
       }
+
+      // Menus are drawn by libbluray, which reads the interactive graphics stream itself. FFmpeg
+      // has no codec for it and can probe it as audio that never decodes, stalling playback.
+      if (HDMV_PID_IG_FIRST <= pStream->id && pStream->id <= HDMV_PID_IG_LAST)
+      {
+        CLog::Log(LOGDEBUG,
+                  "CDVDDemuxFFmpeg::AddStream - discarding bluray interactive graphics stream "
+                  "0x{:04x}",
+                  pStream->id);
+        pStream->discard = AVDISCARD_ALL;
+        delete stream;
+        return nullptr;
+      }
+
+      // A clip can carry streams that only another playlist sharing it presents, eg. the audio of
+      // another cut of a seamless branching disc, which is wrong in the parts of this one
+      const auto bluray{std::static_pointer_cast<CDVDInputStreamBluray>(m_pInput)};
+      if (!bluray->IsPresentedStream(pStream->id))
+      {
+        CLog::Log(LOGDEBUG,
+                  "CDVDDemuxFFmpeg::AddStream - discarding bluray stream 0x{:04x} not presented by "
+                  "the playlist",
+                  pStream->id);
+        pStream->discard = AVDISCARD_ALL;
+        delete stream;
+        return nullptr;
+      }
       stream->dvdNavId = pStream->id;
 
       auto it = std::find_if(m_streams.begin(), m_streams.end(),
@@ -2326,7 +2409,6 @@ CDemuxStream* CDVDDemuxFFmpeg::AddStream(int streamIdx)
         delete stream;
         return nullptr;
       }
-      const auto bluray{std::static_pointer_cast<CDVDInputStreamBluray>(m_pInput)};
       std::string blurayLanguage;
       bluray->GetStreamInfo(pStream->id, blurayLanguage);
       stream->language = CLanguageTag::Parse(blurayLanguage);
@@ -2474,6 +2556,7 @@ std::chrono::milliseconds CDVDDemuxFFmpeg::GetChapterPos(int chapterIdx)
 
 bool CDVDDemuxFFmpeg::SeekChapter(int chapter, double* startpts)
 {
+  m_seekPosition.reset();
   if (chapter < 1)
     chapter = 1;
 
@@ -2753,8 +2836,7 @@ TRANSPORT_STREAM_STATE CDVDDemuxFFmpeg::TransportStreamAudioState()
         {
           if (!m_startTime)
           {
-            m_startTime =
-                av_rescale(m_pkt.pkt.dts, st->time_base.num, st->time_base.den) - 0.000001;
+            m_startTime = m_pkt.pkt.dts * av_q2d(st->time_base) - 0.000001;
             m_seekStream = idx;
           }
           return TRANSPORT_STREAM_STATE::READY;
@@ -2774,8 +2856,7 @@ TRANSPORT_STREAM_STATE CDVDDemuxFFmpeg::TransportStreamAudioState()
         {
           if (!m_startTime)
           {
-            m_startTime =
-                av_rescale(m_pkt.pkt.dts, st->time_base.num, st->time_base.den) - 0.000001;
+            m_startTime = m_pkt.pkt.dts * av_q2d(st->time_base) - 0.000001;
             m_seekStream = i;
           }
           return TRANSPORT_STREAM_STATE::READY;
@@ -2811,8 +2892,7 @@ TRANSPORT_STREAM_STATE CDVDDemuxFFmpeg::TransportStreamVideoState()
         {
           if (!m_startTime)
           {
-            m_startTime =
-                av_rescale(m_pkt.pkt.dts, st->time_base.num, st->time_base.den) - 0.000001;
+            m_startTime = m_pkt.pkt.dts * av_q2d(st->time_base) - 0.000001;
             m_seekStream = idx;
           }
           return TRANSPORT_STREAM_STATE::READY;
@@ -2833,8 +2913,7 @@ TRANSPORT_STREAM_STATE CDVDDemuxFFmpeg::TransportStreamVideoState()
         {
           if (!m_startTime)
           {
-            m_startTime =
-                av_rescale(m_pkt.pkt.dts, st->time_base.num, st->time_base.den) - 0.000001;
+            m_startTime = m_pkt.pkt.dts * av_q2d(st->time_base) - 0.000001;
             m_seekStream = i;
           }
           return TRANSPORT_STREAM_STATE::READY;

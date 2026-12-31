@@ -27,7 +27,11 @@ class CFileItem;
 class CFileItemList;
 class CGUIListItem;
 class CGUIListItemLayout;
-class TiXmlElement;
+
+namespace tinyxml2
+{
+class XMLElement;
+}
 
 namespace PVR
 {
@@ -57,6 +61,7 @@ public:
                        int rulerUnit,
                        const CTextureInfo& progressIndicatorTexture);
   CGUIEPGGridContainer(const CGUIEPGGridContainer& other);
+  ~CGUIEPGGridContainer() override;
 
   CGUIEPGGridContainer* Clone() const override { return new CGUIEPGGridContainer(*this); }
 
@@ -90,7 +95,7 @@ public:
   std::shared_ptr<CPVRChannelGroupMember> GetSelectedChannelGroupMember() const;
   CDateTime GetSelectedDate() const;
 
-  void LoadLayout(TiXmlElement* layout);
+  void LoadLayout(const tinyxml2::XMLElement* layout);
   void SetPageControl(int id);
 
   /*! \brief Set the offset of the first item in the container from the container's position

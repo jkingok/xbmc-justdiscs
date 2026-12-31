@@ -10,10 +10,12 @@
 
 #include "ServiceBroker.h"
 #include "cores/VideoPlayer/Buffers/VideoBufferDRMPRIME.h"
+#include "utils/MathUtils.h"
 #include "utils/log.h"
 #include "windowing/WinSystem.h"
 #include "windowing/gbm/drm/DRMAtomic.h"
 
+#include <algorithm>
 #include <utility>
 
 using namespace KODI::WINDOWING::GBM;
@@ -210,7 +212,9 @@ void CVideoLayerBridgeDRMPRIME::Configure(CVideoBufferDRMPRIME* buffer)
     m_DRM->AddProperty(plane, "COLOR_RANGE", colorRange.value());
 }
 
-void CVideoLayerBridgeDRMPRIME::SetVideoPlane(CVideoBufferDRMPRIME* buffer, const CRect& destRect)
+void CVideoLayerBridgeDRMPRIME::SetVideoPlane(CVideoBufferDRMPRIME* buffer,
+                                              const CRect& srcRect,
+                                              const CRect& destRect)
 {
   auto plane = m_DRM->GetVideoPlane();
   if (!plane)
@@ -219,16 +223,43 @@ void CVideoLayerBridgeDRMPRIME::SetVideoPlane(CVideoBufferDRMPRIME* buffer, cons
   if (!PrepareBuffer(buffer))
     return;
 
+  // A picture cut to its content or to the screen's shape shows only part of the buffer. Some
+  // drivers refuse a source on odd pixels in a subsampled format, so a cut edge moves inwards to
+  // an even one.
+  const int width = static_cast<int>(buffer->GetWidth());
+  const int height = static_cast<int>(buffer->GetHeight());
+  const auto first = [](float edge) { return (std::max(0, MathUtils::round_int(edge)) + 1) & ~1; };
+  const auto last = [](float edge, int limit)
+  {
+    const int pixel = MathUtils::round_int(edge);
+    return pixel >= limit ? limit : pixel & ~1;
+  };
+  int srcX1 = first(srcRect.x1);
+  int srcY1 = first(srcRect.y1);
+  int srcX2 = last(srcRect.x2, width);
+  int srcY2 = last(srcRect.y2, height);
+  if (srcX2 <= srcX1 || srcY2 <= srcY1)
+  {
+    srcX1 = srcY1 = 0;
+    srcX2 = width;
+    srcY2 = height;
+  }
+
   m_DRM->AddProperty(plane, "FB_ID", m_fb_id);
   m_DRM->AddProperty(plane, "CRTC_ID", m_DRM->GetCrtc()->GetCrtcId());
-  m_DRM->AddProperty(plane, "SRC_X", 0);
-  m_DRM->AddProperty(plane, "SRC_Y", 0);
-  m_DRM->AddProperty(plane, "SRC_W", buffer->GetWidth() << 16);
-  m_DRM->AddProperty(plane, "SRC_H", buffer->GetHeight() << 16);
-  m_DRM->AddProperty(plane, "CRTC_X", static_cast<int32_t>(destRect.x1) & ~1);
-  m_DRM->AddProperty(plane, "CRTC_Y", static_cast<int32_t>(destRect.y1) & ~1);
-  m_DRM->AddProperty(plane, "CRTC_W", (static_cast<uint32_t>(destRect.Width()) + 1) & ~1);
-  m_DRM->AddProperty(plane, "CRTC_H", (static_cast<uint32_t>(destRect.Height()) + 1) & ~1);
+  m_DRM->AddProperty(plane, "SRC_X", static_cast<uint64_t>(srcX1) << 16);
+  m_DRM->AddProperty(plane, "SRC_Y", static_cast<uint64_t>(srcY1) << 16);
+  m_DRM->AddProperty(plane, "SRC_W", static_cast<uint64_t>(srcX2 - srcX1) << 16);
+  m_DRM->AddProperty(plane, "SRC_H", static_cast<uint64_t>(srcY2 - srcY1) << 16);
+  const int32_t dstX1 = MathUtils::round_int(destRect.x1);
+  const int32_t dstY1 = MathUtils::round_int(destRect.y1);
+  const int32_t dstX2 = MathUtils::round_int(destRect.x2);
+  const int32_t dstY2 = MathUtils::round_int(destRect.y2);
+
+  m_DRM->AddProperty(plane, "CRTC_X", dstX1);
+  m_DRM->AddProperty(plane, "CRTC_Y", dstY1);
+  m_DRM->AddProperty(plane, "CRTC_W", static_cast<uint32_t>(std::max(0, dstX2 - dstX1)));
+  m_DRM->AddProperty(plane, "CRTC_H", static_cast<uint32_t>(std::max(0, dstY2 - dstY1)));
 }
 
 void CVideoLayerBridgeDRMPRIME::UpdateVideoPlane()

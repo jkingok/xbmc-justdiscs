@@ -415,6 +415,17 @@ void CPVREpgContainer::Process()
       XbmcThreads::EndTime<> processTimeslice(
           1000ms); // max 1 sec per cycle, regardless of how many events are in the queue
 
+      // Changes for channels that are not loaded yet go back to the queue. Once there is one, only go
+      // through what was queued at the start, or this would try the same changes over and over again
+      // until the time is up.
+      bool bRequeued = false;
+      size_t iSeen = 0;
+      size_t iQueuedAtStart = 0;
+      {
+        std::unique_lock lock(m_epgTagChangesLock);
+        iQueuedAtStart = m_epgTagChanges.size();
+      }
+
       // Consecutive creations/updates for the same epg are applied together, so that the existing
       // tags are read from the database once per batch instead of once per tag. Order is kept:
       // a batch is flushed before any other change and when the epg changes.
@@ -435,9 +446,11 @@ void CPVREpgContainer::Process()
         std::shared_ptr<CPVREpg> epg;
         {
           std::unique_lock lock(m_epgTagChangesLock);
-          if (processTimeslice.IsTimePast() || m_epgTagChanges.empty())
+          if (processTimeslice.IsTimePast() || m_epgTagChanges.empty() ||
+              (bRequeued && iSeen >= iQueuedAtStart))
             break;
 
+          iSeen++;
           change = m_epgTagChanges.front();
           m_epgTagChanges.pop_front();
 
@@ -451,6 +464,7 @@ void CPVREpgContainer::Process()
           {
             // try later; channel might not have been loaded yet
             QueueEpgTagChange(key, change);
+            bRequeued = true;
             continue;
           }
         }
@@ -721,10 +735,20 @@ bool CPVREpgContainer::RemoveOldEntries()
   const auto epgs = m_epgIdToEpgMap;
   m_critSection.unlock();
 
+  // First from memory: a tag that is not persisted yet could get into the database after the
+  // delete.
   for (const auto& [_, epg] : epgs)
   {
     epg->Cleanup(cleanupTime);
   }
+
+  // For all EPGs at once; a query per EPG takes long with thousands of channels.
+  const std::shared_ptr<CPVREpgDatabase> database = GetEpgDatabase();
+  if (database)
+    database->DeleteEpgTags(cleanupTime, [this] { return m_bStop.load(); });
+
+  if (m_bStop)
+    return false; // keep the last cleanup time, so that the rest is deleted after the next start
 
   std::unique_lock lock(m_critSection);
   CDateTime::GetCurrentDateTime().GetAsUTCDateTime().GetAsTime(m_iLastEpgCleanup);

@@ -114,7 +114,7 @@ CGUIDialogSubtitles::CGUIDialogSubtitles(void)
     , m_subtitles(new CFileItemList)
     , m_serviceItems(new CFileItemList)
 {
-  m_loadType = KEEP_IN_MEMORY;
+  SetLoadType(KEEP_IN_MEMORY);
 }
 
 CGUIDialogSubtitles::~CGUIDialogSubtitles(void)
@@ -604,7 +604,7 @@ void CGUIDialogSubtitles::OnDownloadComplete(const CFileItemList *items, const s
     // Handle stacks
     if (g_application.CurrentFileItem().IsStack() && items->Size() > 1)
     {
-      CStackDirectory::GetPaths(g_application.CurrentFileItem().GetPath(), vecFiles);
+      CStackDirectory::GetPaths(g_application.CurrentFileItem().GetDynPath(), vecFiles);
       // Make sure (stack) size is the same as the size of the items handed to us, else fallback to single item
       if (items->Size() != (int) vecFiles.size())
       {

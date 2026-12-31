@@ -61,6 +61,7 @@
 #include "video/VideoDatabase.h"
 #include "video/VideoFileItemClassify.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <tuple>
@@ -85,6 +86,15 @@ void AppendSubtitleStreamFlagsAsBooleans(CVariant& list, StreamFlags flags)
   list["isdefault"] = ((flags & StreamFlags::FLAG_DEFAULT) != 0);
   list["isforced"] = ((flags & StreamFlags::FLAG_FORCED) != 0);
   list["isimpaired"] = ((flags & StreamFlags::FLAG_HEARING_IMPAIRED) != 0);
+}
+
+//! Runs \p work on the application's thread and waits for it. The slideshow window changes its
+//! slides there without a lock.
+void RunOnAppThread(std::function<void()> work)
+{
+  KODI::MESSAGING::ThreadMessageCallback callback{
+      [](void* userptr) { (*static_cast<std::function<void()>*>(userptr))(); }, &work};
+  CServiceBroker::GetAppMessenger()->SendMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
 }
 
 bool IsReachable(const CFileItem& item)
@@ -246,7 +256,7 @@ JSONRPC_STATUS CPlayerOperations::GetItem(const CVariant& parameterObject, CVari
       {
         if (!CVideoLibrary::FillFileItem(fileItem->GetPath(), fileItem, parameterObject))
         {
-          // Fallback to item details held by GUI but ensure path unchanged
+          // Fallback to item details held by GUI
           //! @todo  remove this once there is no route to playback that updates
           // GUI item without also updating app item e.g. start playback of a
           // non-library item via JSON
@@ -254,11 +264,12 @@ JSONRPC_STATUS CPlayerOperations::GetItem(const CVariant& parameterObject, CVari
           if (currentVideoTag != NULL)
           {
             std::string originalLabel = fileItem->GetLabel();
-            std::string originalPath = fileItem->GetPath();
+            // The item plays what it resolved to, whatever file the tag names
+            const std::string dynPath{fileItem->HasDynPath() ? fileItem->GetDynPath() : ""};
             fileItem->SetFromVideoInfoTag(*currentVideoTag);
+            fileItem->SetDynPath(dynPath);
             if (fileItem->GetLabel().empty())
               fileItem->SetLabel(originalLabel);
-            fileItem->SetPath(originalPath);   // Ensure path unchanged
           }
         }
 
@@ -308,7 +319,7 @@ JSONRPC_STATUS CPlayerOperations::GetItem(const CVariant& parameterObject, CVari
       {
         if (!CAudioLibrary::FillFileItem(fileItem->GetPath(), fileItem, parameterObject))
         {
-          // Fallback to item details held by GUI but ensure path unchanged
+          // Fallback to item details held by GUI
           //! @todo  remove this once there is no route to playback that updates
           // GUI item without also updating app item e.g. start playback of a
           // non-library item via JSON
@@ -317,11 +328,9 @@ JSONRPC_STATUS CPlayerOperations::GetItem(const CVariant& parameterObject, CVari
           if (currentMusicTag != NULL)
           {
             std::string originalLabel = fileItem->GetLabel();
-            std::string originalPath = fileItem->GetPath();
             fileItem->SetFromMusicInfoTag(*currentMusicTag);
             if (fileItem->GetLabel().empty())
               fileItem->SetLabel(originalLabel);
-            fileItem->SetPath(originalPath); // Ensure path unchanged
           }
         }
 
@@ -386,10 +395,23 @@ JSONRPC_STATUS CPlayerOperations::PlayPause(const CVariant& parameterObject, CVa
     case Picture:
     {
       CSlideShowDelegator& slideShow = CServiceBroker::GetSlideShowDelegator();
-      if (slideShow.IsPlaying() && (parameterObject["play"].isString() ||
-                                    (parameterObject["play"].isBoolean() &&
-                                     parameterObject["play"].asBoolean() == slideShow.IsPaused())))
-        SendSlideshowAction(ACTION_PAUSE);
+      RunOnAppThread(
+          [&slideShow, &play = parameterObject["play"]]
+          {
+            const std::shared_ptr<const CFileItem> slide{slideShow.GetCurrentSlide()};
+            if (slide && VIDEO::IsVideo(*slide))
+            {
+              // Plays one that was stopped, and is ignored while it plays. It is paused by its own
+              // player.
+              if ((play.isString() || play.asBoolean()) &&
+                  CServiceBroker::GetGUI()->GetWindowManager().IsWindowActive(WINDOW_SLIDESHOW))
+                SendSlideshowAction(ACTION_PAUSE);
+            }
+            else if (slideShow.IsPlaying() &&
+                     (play.isString() ||
+                      (play.isBoolean() && play.asBoolean() == slideShow.IsPaused())))
+              SendSlideshowAction(ACTION_PAUSE);
+          });
 
       if (slideShow.IsPlaying() && !slideShow.IsPaused())
         result["speed"] = slideShow.GetDirection();
@@ -1307,7 +1329,7 @@ JSONRPC_STATUS CPlayerOperations::SetShuffle(const CVariant& parameterObject, CV
       {
         if ((shuffle.isBoolean() && shuffle.asBoolean()) ||
             (shuffle.isString() && shuffle.asString() == "toggle"))
-          slideShow.Shuffle();
+          RunOnAppThread([&slideShow] { slideShow.Shuffle(); });
       }
       break;
     }

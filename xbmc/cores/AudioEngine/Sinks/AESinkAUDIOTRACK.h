@@ -67,6 +67,8 @@ private:
   uint32_t m_stuckCounter;
   bool m_stuckIndicator = false;
   uint64_t m_timestampPos = 0;
+  int64_t m_timestampFramePos = 0;
+  int64_t m_timestampNanoTime = 0;
   int64_t m_flushTime = 0;
   bool m_rawNeedsFlush = false;
   bool m_timestampValid = false;
@@ -107,8 +109,4 @@ private:
   CJNIAudioTimestamp m_timestamp;
   XbmcThreads::EndTime<> m_stampTimer;
   bool m_superviseAudioDelay = false;
-
-  std::vector<float> m_floatbuf;
-  std::vector<int16_t> m_shortbuf;
-  std::vector<char> m_charbuf;
 };

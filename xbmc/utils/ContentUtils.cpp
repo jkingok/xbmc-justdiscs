@@ -44,8 +44,8 @@ const std::string ContentUtils::GetPreferredArtImage(const CFileItem& item)
 std::unique_ptr<CFileItem> ContentUtils::GeneratePlayableTrailerItem(const CFileItem& item,
                                                                      const std::string& label)
 {
-  std::unique_ptr<CFileItem> trailerItem = std::make_unique<CFileItem>();
-  trailerItem->SetPath(item.GetVideoInfoTag()->m_strTrailer);
+  std::unique_ptr<CFileItem> trailerItem =
+      std::make_unique<CFileItem>(item.GetVideoInfoTag()->m_strTrailer, "");
   CVideoInfoTag* videoInfoTag = trailerItem->GetVideoInfoTag();
   *videoInfoTag = *item.GetVideoInfoTag();
   videoInfoTag->m_streamDetails.Reset();
@@ -58,6 +58,7 @@ std::unique_ptr<CFileItem> ContentUtils::GeneratePlayableTrailerItem(const CFile
   videoInfoTag->m_iBookmarkId = -1;
   // Assign a new bookmark rather than Reset(), which doesn't clear the saved player state
   CBookmark epBookmark;
+  epBookmark.timeInSeconds = -1.0;
   epBookmark.type = CBookmark::EPISODE;
   videoInfoTag->m_EpBookmark = epBookmark;
   videoInfoTag->ResetPlayCount();

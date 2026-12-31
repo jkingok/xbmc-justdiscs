@@ -11,6 +11,7 @@
 #include "ServiceBroker.h"
 #include "cores/EdlEdit.h"
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <utility>
@@ -46,6 +47,7 @@ void CDataCacheCore::Reset()
   {
     std::unique_lock lock(m_contentSection);
     m_contentInfo.Reset();
+    ++m_contentGeneration;
   }
   m_timeInfo = {};
 }
@@ -367,21 +369,71 @@ void CDataCacheCore::SetEditList(const std::vector<EDL::Edit>& editList)
 {
   std::unique_lock lock(m_contentSection);
   m_contentInfo.SetEditList(editList);
+  ++m_contentGeneration;
 }
 
-const std::vector<EDL::Edit>& CDataCacheCore::GetEditList() const
+std::vector<EDL::Edit> CDataCacheCore::GetEditList() const
 {
   std::unique_lock lock(m_contentSection);
   return m_contentInfo.GetEditList();
+}
+
+void CDataCacheCore::SetFileEdits(const std::vector<EDL::Edit>& edits,
+                                  std::chrono::milliseconds length)
+{
+  std::unique_lock lock(m_contentSection);
+  m_contentInfo.SetFileEdits(edits, length);
+  ++m_contentGeneration;
+}
+
+std::chrono::milliseconds CDataCacheCore::GetTimeInFile(std::chrono::milliseconds time) const
+{
+  std::unique_lock lock(m_contentSection);
+  for (const EDL::Edit& edit : m_contentInfo.GetFileEdits())
+  {
+    if (edit.action == EDL::Action::CUT && time >= edit.start)
+      time += edit.end - edit.start;
+  }
+  return time;
+}
+
+std::chrono::milliseconds CDataCacheCore::GetTimeWithoutCuts(
+    std::chrono::milliseconds timeInFile) const
+{
+  std::unique_lock lock(m_contentSection);
+  std::chrono::milliseconds cutTime{0};
+  for (const EDL::Edit& edit : m_contentInfo.GetFileEdits())
+  {
+    if (edit.action == EDL::Action::CUT && timeInFile > edit.start)
+      cutTime += std::min(timeInFile, edit.end) - edit.start;
+  }
+  return timeInFile - cutTime;
+}
+
+bool CDataCacheCore::IsCutToEnd(std::chrono::milliseconds timeInFile) const
+{
+  std::unique_lock lock(m_contentSection);
+  // An episode that starts past the length shows that it's too small, as an estimate can be
+  const std::chrono::milliseconds length{m_contentInfo.GetFileLength()};
+  if (timeInFile >= length)
+    return false;
+
+  for (const EDL::Edit& edit : m_contentInfo.GetFileEdits())
+  {
+    if (edit.action == EDL::Action::CUT && timeInFile >= edit.start && timeInFile < edit.end)
+      timeInFile = edit.end;
+  }
+  return timeInFile >= length;
 }
 
 void CDataCacheCore::SetCuts(const std::vector<std::chrono::milliseconds>& cuts)
 {
   std::unique_lock lock(m_contentSection);
   m_contentInfo.SetCuts(cuts);
+  ++m_contentGeneration;
 }
 
-const std::vector<std::chrono::milliseconds>& CDataCacheCore::GetCuts() const
+std::vector<std::chrono::milliseconds> CDataCacheCore::GetCuts() const
 {
   std::unique_lock lock(m_contentSection);
   return m_contentInfo.GetCuts();
@@ -391,9 +443,10 @@ void CDataCacheCore::SetSceneMarkers(const std::vector<std::chrono::milliseconds
 {
   std::unique_lock lock(m_contentSection);
   m_contentInfo.SetSceneMarkers(sceneMarkers);
+  ++m_contentGeneration;
 }
 
-const std::vector<std::chrono::milliseconds>& CDataCacheCore::GetSceneMarkers() const
+std::vector<std::chrono::milliseconds> CDataCacheCore::GetSceneMarkers() const
 {
   std::unique_lock lock(m_contentSection);
   return m_contentInfo.GetSceneMarkers();
@@ -402,10 +455,13 @@ const std::vector<std::chrono::milliseconds>& CDataCacheCore::GetSceneMarkers() 
 void CDataCacheCore::SetChapters(const std::vector<std::pair<std::string, int64_t>>& chapters)
 {
   std::unique_lock lock(m_contentSection);
+  if (m_contentInfo.GetChapters() == chapters)
+    return;
   m_contentInfo.SetChapters(chapters);
+  ++m_contentGeneration;
 }
 
-const std::vector<std::pair<std::string, int64_t>>& CDataCacheCore::GetChapters() const
+std::vector<std::pair<std::string, int64_t>> CDataCacheCore::GetChapters() const
 {
   std::unique_lock lock(m_contentSection);
   return m_contentInfo.GetChapters();
@@ -415,9 +471,10 @@ void CDataCacheCore::SetBookmarks(const std::vector<std::chrono::milliseconds>& 
 {
   std::unique_lock lock(m_contentSection);
   m_contentInfo.SetBookmarks(bookmarks);
+  ++m_contentGeneration;
 }
 
-const std::vector<std::chrono::milliseconds>& CDataCacheCore::GetBookmarks() const
+std::vector<std::chrono::milliseconds> CDataCacheCore::GetBookmarks() const
 {
   std::unique_lock lock(m_contentSection);
   return m_contentInfo.GetBookmarks();

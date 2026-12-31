@@ -464,7 +464,7 @@ bool CDVDFileInfo::CanExtract(const CFileItem& fileItem)
   if (URIUtils::IsDiscImageStack(fileItem.GetDynPath()))
     return false;
 
-  return IsExtractableLocation(fileItem.GetPath());
+  return IsExtractableLocation(fileItem.GetDynPath());
 }
 
 bool CDVDFileInfo::IsExtractableLocation(const std::string& path)
@@ -492,6 +492,14 @@ bool CDVDFileInfo::GetFileStreamDetails(CFileItem* pItem,
   std::string strFileNameAndPath;
   if (pItem->HasVideoInfoTag())
     strFileNameAndPath = pItem->GetVideoInfoTag()->m_strFileNameAndPath;
+
+  // An add-on's url can only be opened once resolved, which only the dynpath holds
+  if (URIUtils::IsPlugin(strFileNameAndPath))
+  {
+    if (pItem->GetDynPath() == pItem->GetPath())
+      return false;
+    strFileNameAndPath = pItem->GetDynPath();
+  }
 
   if (strFileNameAndPath.empty())
     strFileNameAndPath = pItem->GetDynPath();

@@ -156,7 +156,9 @@ mergeInto(LibraryManager.library, {
       if (typeof video.requestVideoFrameCallback !== 'function')
         return;
       var frame = function(now, metadata) {
-        Mse.setPosition(source, metadata.mediaTime);
+        // A frame from before a seek can still arrive after it.
+        if (!video.seeking)
+          Mse.setPosition(source, metadata.mediaTime);
         source.frameRequest = video.requestVideoFrameCallback(frame);
       };
       source.frameRequest = video.requestVideoFrameCallback(frame);
@@ -192,6 +194,7 @@ mergeInto(LibraryManager.library, {
       tracks : {},
       listeners : [],
       frameRequest : null,
+      startPosition : null,
     };
     Mse.sources.set(handle, source);
 
@@ -205,6 +208,11 @@ mergeInto(LibraryManager.library, {
     });
     ['timeupdate', 'seeked', 'pause'].forEach(function(type) {
       Mse.listen(source, video, type, function() { Mse.setPosition(source, video.currentTime); });
+    });
+    Mse.listen(source, video, 'loadedmetadata', function() {
+      if (source.startPosition !== null)
+        video.currentTime = source.startPosition;
+      source.startPosition = null;
     });
     Mse.listen(source, video, 'canplay', function() {
       Mse.store(source, Mse.CAN_PLAY, 1);
@@ -289,6 +297,9 @@ mergeInto(LibraryManager.library, {
     try
     {
       source.media.duration = isFinite(seconds) ? seconds : Infinity;
+      // Without a duration a seek stops at the end of what is buffered.
+      if (!isFinite(seconds))
+        source.media.setLiveSeekableRange(0, Number.MAX_VALUE);
       return 0;
     }
     catch (e)
@@ -388,7 +399,10 @@ mergeInto(LibraryManager.library, {
       Mse.publishSession(source, track);
     });
     Mse.store(source, Mse.ENDED, 0);
-    source.video.currentTime = seconds;
+    // The element does not keep a position it gets before the metadata.
+    source.startPosition = source.video.readyState === 0 ? seconds : null;
+    if (source.startPosition === null)
+      source.video.currentTime = seconds;
     Mse.setPosition(source, seconds);
   },
 });

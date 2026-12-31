@@ -41,6 +41,7 @@
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicLibraryQueue.h"
 #include "music/dialogs/GUIDialogInfoProviderSettings.h"
+#include "music/dialogs/GUIDialogMusicInfo.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayList.h"
@@ -713,7 +714,8 @@ void CGUIWindowMusicNav::GetContextButtons(int itemNumber, CContextButtons &butt
             buttons.Add(CONTEXT_BUTTON_DELETE, 646);
           }
         }
-        if (inPlaylists && URIUtils::GetFileName(item->GetPath()) != "PartyMode.xsp" &&
+        if (inPlaylists && !URIUtils::IsInArchive(item->GetPath()) &&
+            URIUtils::GetFileName(item->GetPath()) != "PartyMode.xsp" &&
             (PLAYLIST::IsPlayList(*item) || PLAYLIST::IsSmartPlayList(*item)))
           buttons.Add(CONTEXT_BUTTON_DELETE, 117);
 
@@ -760,12 +762,7 @@ bool CGUIWindowMusicNav::OnContextButton(int itemNumber, CONTEXT_BUTTON button)
         int idArtist = m_musicdatabase.GetArtistByName(item->GetLabel());
         if (idArtist == -1)
           return false;
-        std::string path = StringUtils::Format("{}{}/", MUSIC::DB_PATH::ARTISTS, idArtist);
-        CArtist artist;
-        m_musicdatabase.GetArtist(idArtist, artist, false);
-        *item = CFileItem(artist);
-        item->SetPath(path);
-        CGUIWindowMusicBase::OnContextButton(itemNumber,button);
+        CGUIDialogMusicInfo::ShowForArtist(idArtist);
         Refresh();
         m_viewControl.SetSelectedItem(itemNumber);
         return true;
@@ -777,12 +774,7 @@ bool CGUIWindowMusicNav::OnContextButton(int itemNumber, CONTEXT_BUTTON button)
         int idAlbum = m_musicdatabase.GetAlbumByName(item->GetLabel());
         if (idAlbum == -1)
           return false;
-        std::string path = StringUtils::Format("{}{}/", MUSIC::DB_PATH::ALBUMS, idAlbum);
-        CAlbum album;
-        m_musicdatabase.GetAlbum(idAlbum, album, false);
-        *item = CFileItem(path,album);
-        item->SetPath(path);
-        CGUIWindowMusicBase::OnContextButton(itemNumber,button);
+        CGUIDialogMusicInfo::ShowForAlbum(idAlbum);
         Refresh();
         m_viewControl.SetSelectedItem(itemNumber);
         return true;
@@ -884,8 +876,7 @@ bool CGUIWindowMusicNav::GetSongsFromPlayList(const std::string& strPlayList, CF
 
   if (m_guiState.get() && !m_guiState->HideParentDirItems())
   {
-    CFileItemPtr pItem(new CFileItem(".."));
-    pItem->SetPath(strParentPath);
+    CFileItemPtr pItem(new CFileItem(strParentPath, ".."));
     items.Add(pItem);
   }
 

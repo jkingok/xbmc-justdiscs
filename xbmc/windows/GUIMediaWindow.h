@@ -16,13 +16,18 @@
 
 #include <atomic>
 #include <memory>
+#include <string>
+#include <vector>
 
 class CFileItemList;
 class CGUIViewState;
 enum class SourceType;
 struct LABEL_MASKS;
 
-class TiXmlElement;
+namespace tinyxml2
+{
+class XMLElement;
+}
 
 namespace KODI::MEDIA
 {
@@ -66,7 +71,7 @@ protected:
   // specializations of CGUIControlGroup
   CGUIControl *GetFirstFocusableControl(int id) override;
 
-  bool Load(TiXmlElement *pRootElement) override;
+  bool Load(const tinyxml2::XMLElement* pRootElement) override;
 
   // custom methods
   virtual void SetupShares();
@@ -165,6 +170,7 @@ protected:
   void OnRenameItem(int iItem);
   bool WaitForNetwork() const;
   bool GetDirectoryItems(CURL& url, CFileItemList& items, bool useDir);
+  void ResendDeferredPathUpdates();
 
   /*! \brief Translate the folder to start in from the given quick path
    \param url the folder the user wants
@@ -233,4 +239,7 @@ protected:
   std::string m_libraryFilterNodePath;
   std::string m_libraryFilterDbPath;
   bool m_backgroundLoad = false;
+  // A listing waits in the busy dialog, which handles GUI messages meanwhile
+  bool m_listing = false;
+  std::vector<std::string> m_deferredPathUpdates;
 };

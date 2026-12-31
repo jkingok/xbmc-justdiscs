@@ -12,6 +12,7 @@
 #include "URL.h"
 #include "XBDateTime.h"
 #include "guilib/GUIListItem.h"
+#include "threads/CriticalSection.h"
 #include "utils/IArchivable.h"
 #include "utils/ISerializable.h"
 #include "utils/ISortable.h"
@@ -95,38 +96,47 @@ class CFileItem : public CGUIListItem, public IArchivable, public ISerializable,
 public:
   CFileItem();
   CFileItem(const CFileItem& item);
+  //! \brief A copy of item that refers to path instead
+  CFileItem(const CFileItem& item, std::string_view path);
   explicit CFileItem(const CGUIListItem& item);
   explicit CFileItem(const std::string& strLabel);
   explicit CFileItem(const char* strLabel);
+  //! \brief An item with path and label. Unlike CFileItem(path, isFolder), nothing is derived
+  //! from the path.
+  CFileItem(std::string_view path, std::string_view label);
+  //! \brief Keeps a string literal label from choosing CFileItem(std::string_view, bool)
+  CFileItem(std::string_view path, const char* label) : CFileItem(path, std::string_view{label}) {}
   CFileItem(const CURL& path, bool bIsFolder);
   CFileItem(std::string_view strPath, bool bIsFolder);
   explicit CFileItem(const CSong& song);
   CFileItem(const CSong& song, const MUSIC_INFO::CMusicInfoTag& music);
   CFileItem(const CURL &path, const CAlbum& album);
   CFileItem(std::string_view path, const CAlbum& album);
-  explicit CFileItem(const CArtist& artist);
+  CFileItem(std::string_view path, const CArtist& artist);
   explicit CFileItem(const CGenre& genre);
   explicit CFileItem(const MUSIC_INFO::CMusicInfoTag& music);
   explicit CFileItem(const CVideoInfoTag& movie);
+  //! \brief An item filled in from the tag like CFileItem(tag), that refers to path instead
+  CFileItem(std::string_view path, const CVideoInfoTag& tag);
   explicit CFileItem(const std::shared_ptr<PVR::CPVREpgInfoTag>& tag);
   explicit CFileItem(const std::shared_ptr<PVR::CPVREpgSearchFilter>& filter);
   explicit CFileItem(const std::shared_ptr<PVR::CPVRChannelGroupMember>& channelGroupMember);
   explicit CFileItem(const std::shared_ptr<PVR::CPVRRecording>& record);
   explicit CFileItem(const std::shared_ptr<PVR::CPVRTimerInfoTag>& timer);
+  CFileItem(std::string_view path, const std::shared_ptr<PVR::CPVRTimerInfoTag>& timer);
   explicit CFileItem(const std::string_view path,
                      const std::shared_ptr<PVR::CPVRProvider>& provider);
   explicit CFileItem(const CMediaSource& share);
   explicit CFileItem(const std::shared_ptr<const ADDON::IAddon>& addonInfo);
+  CFileItem(std::string_view path, const std::shared_ptr<const ADDON::IAddon>& addonInfo);
   explicit CFileItem(const std::shared_ptr<const IEvent>& eventLogEntry);
 
   ~CFileItem() override;
   CGUIListItem* Clone() const override { return new CFileItem(*this); }
 
   const CURL& GetURL() const;
-  void SetURL(const CURL& url);
   bool IsURL(const CURL& url) const;
   const std::string& GetPath() const;
-  void SetPath(std::string path);
   bool IsPath(const std::string& path, bool ignoreURLOptions = false) const;
 
   const CURL& GetDynURL() const;
@@ -241,14 +251,11 @@ public:
   bool SortsOnBottom() const { return m_specialSort == SortSpecial::BOTTOM; }
   void SetSpecialSort(SortSpecial sort) { m_specialSort = sort; }
 
-  inline bool HasMusicInfoTag() const { return m_musicInfoTag != nullptr; }
+  bool HasMusicInfoTag() const;
 
   MUSIC_INFO::CMusicInfoTag* GetMusicInfoTag();
 
-  inline const MUSIC_INFO::CMusicInfoTag* GetMusicInfoTag() const
-  {
-    return m_musicInfoTag;
-  }
+  const MUSIC_INFO::CMusicInfoTag* GetMusicInfoTag() const;
 
   bool HasVideoInfoTag() const;
 
@@ -361,24 +368,18 @@ public:
    */
   void SetEndOffset(const int64_t offset) { m_lEndOffset = offset; }
 
-  inline bool HasPictureInfoTag() const { return m_pictureInfoTag != nullptr; }
+  bool HasPictureInfoTag() const;
 
-  inline const CPictureInfoTag* GetPictureInfoTag() const
-  {
-    return m_pictureInfoTag;
-  }
+  const CPictureInfoTag* GetPictureInfoTag() const;
 
   bool HasAddonInfo() const { return m_addonInfo != nullptr; }
   inline std::shared_ptr<const ADDON::IAddon> GetAddonInfo() const { return m_addonInfo; }
 
-  inline bool HasGameInfoTag() const { return m_gameInfoTag != nullptr; }
+  bool HasGameInfoTag() const;
 
   KODI::GAME::CGameInfoTag* GetGameInfoTag();
 
-  inline const KODI::GAME::CGameInfoTag* GetGameInfoTag() const
-  {
-    return m_gameInfoTag;
-  }
+  const KODI::GAME::CGameInfoTag* GetGameInfoTag() const;
 
   CPictureInfoTag* GetPictureInfoTag();
 
@@ -530,7 +531,7 @@ public:
   void SetFromAlbum(const CAlbum &album);
   /*! \brief Sets details using the information from the CSong object
    Sets the song in the music info tag and uses its information to set the
-   label, path, song-specific properties and artwork.
+   label, song-specific properties and artwork, and the path of an item that has none.
    \param song song details to use and set
    */
   void SetFromSong(const CSong &song);
@@ -551,6 +552,10 @@ public:
   void LoadEmbeddedCue();
   bool HasCueDocument() const;
   bool LoadTracksFromCueDocument(CFileItemList& scannedItems);
+
+protected:
+  //! \brief The path of an item is given on construction, only derived classes can change it
+  void SetPath(std::string path);
 
 private:
   /*! \brief Recalculate item's MIME type if it is not set or is set to "application/octet-stream".
@@ -611,6 +616,10 @@ private:
   std::string m_mimetype;
   std::string m_extrainfo;
   bool m_doContentLookup{true};
+  //! Guards the info tag pointers, which loader threads create while
+  //! the GUI thread reads them
+  mutable CCriticalSection m_infoTagSection;
+
   MUSIC_INFO::CMusicInfoTag* m_musicInfoTag{nullptr};
   CVideoInfoTag* m_videoInfoTag{nullptr};
   std::shared_ptr<PVR::CPVREpgInfoTag> m_epgInfoTag;

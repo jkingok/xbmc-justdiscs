@@ -47,8 +47,12 @@ public:
 
   /*!
    \brief CJobQueue destructor
-   Cancels any in-process jobs, and destroys the job queue.
-   \sa CJob
+   Cancels any in-process jobs, waits for a callback into this queue that is already running, and
+   destroys the job queue.
+   An override of the callbacks in a subclass may still be running when this starts, after the
+   subclass part is gone; a subclass that has to rule that out calls CancelJobs() and
+   CJobManager::RemoveCallback() first thing in its own destructor.
+   \sa CJob, CJobManager::RemoveCallback()
    */
   ~CJobQueue() override;
 
@@ -147,7 +151,7 @@ private:
   public:
     explicit CJobPointer(CJob* job) : m_job(job) {}
 
-    void CancelJob();
+    void CancelJob(const IJobCallback* callback);
 
     void FreeJob()
     {
@@ -156,6 +160,7 @@ private:
     }
 
     CJob* GetJob() const { return m_job; }
+    void SetJob(CJob* job) { m_job = job; }
     unsigned int GetId() const { return m_id; }
     void SetId(unsigned int jobId) { m_id = jobId; }
 
@@ -181,6 +186,7 @@ private:
   using Processing = std::vector<CJobPointer>;
   Queue m_jobQueue;
   Processing m_processing;
+  unsigned int m_cancelling{0};
 
   //! Set whenever nothing is queued or in progress
   CEvent m_idleEvent{true, true};

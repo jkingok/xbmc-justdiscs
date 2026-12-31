@@ -1160,6 +1160,10 @@ bool URIUtils::IsRemote(const std::string& strFile)
   if (url.IsLibraryFolder())
     return false;
 
+  // Folder or USB storage of this device (wasm)
+  if (url.IsProtocol("device"))
+    return false;
+
   if (url.IsPlugin())
     return false;
 
@@ -1265,7 +1269,7 @@ bool URIUtils::IsHostOnLAN(const std::string& host, LanCheckMode lanCheckMode)
         return true;
     }
     // check if we are on the local subnet
-    if (!CServiceBroker::GetNetwork().GetFirstConnectedInterface())
+    if (!CServiceBroker::GetNetwork().IsConnected())
       return false;
 
     if (CServiceBroker::GetNetwork().HasInterfaceForIP(address))
@@ -1278,7 +1282,14 @@ bool URIUtils::IsHostOnLAN(const std::string& host, LanCheckMode lanCheckMode)
 bool URIUtils::IsLocalOrLAN(const std::string& path)
 {
   // Check if item is on local drive or network share
-  return (IsHD(path) || IsOnLAN(path, LanCheckMode::ANY_PRIVATE_SUBNET)) && !IsInternetStream(path);
+  // device:// is a folder or USB storage of this device (wasm)
+  CURL url(path);
+  while (url.HasParentInHostname())
+    url = CURL(url.GetHostName());
+
+  return (IsHD(path) || url.IsProtocol("device") ||
+          IsOnLAN(path, LanCheckMode::ANY_PRIVATE_SUBNET)) &&
+         !IsInternetStream(path);
 }
 
 bool URIUtils::IsMultiPath(const std::string& strPath)

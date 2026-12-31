@@ -12,7 +12,8 @@ DEPS = ../../Makefile.include Makefile PYTHON3-VERSION ../../download-files.incl
                                  21-wasm-em-js-deps.patch \
                                  22-wasm-trampoline-static.patch \
                                  23-wasm-static-linking.patch \
-                                 24-wasm-optional-reference-types.patch
+                                 24-wasm-optional-reference-types.patch \
+                                 25-socket-netdb-lock.patch
 
 ifeq ($(findstring apple-darwin, $(HOST)), apple-darwin)
   ifeq ($(OS), darwin_embedded)
@@ -62,6 +63,10 @@ ifeq ($(OS),wasm)
   # archive. Saying so keeps configure from picking dynload_shlib.o, whose
   # dlopen() emcc provides but which can never succeed here.
   EXTRA_CONFIGURE+= --disable-wasm-dynamic-linking
+
+  # Unless told which libraries to link, configure uses the Emscripten ports
+  # of these, which emcc downloads and builds instead of the depends ones.
+  EXTRA_CONFIGURE+= ZLIB_LIBS=-lz BZIP2_LIBS=-lbz2 LIBSQLITE3_LIBS=-lsqlite3
 
   # WebAssembly's indirect calls check the full signature, so the fpcasts
   # CPython and its modules rely on trap without the call trampoline.
@@ -139,6 +144,8 @@ all: .installed-$(PLATFORM)
 	cd $(PLATFORM); $(ARCHIVE_TOOL) $(ARCHIVE_TOOL_FLAGS) $(TARBALLS_LOCATION)/$(ARCHIVE)
 	cd $(PLATFORM); patch -p1 -i ../apple.patch
 	cd $(PLATFORM); patch -p1 -i ../static-compile.patch
+# Merged upstream (python/cpython#150453, 3.16); drop it once our python includes it.
+	cd $(PLATFORM); patch -p1 -i ../25-socket-netdb-lock.patch
 
 ifeq ($(OS),android)
 	cd $(PLATFORM); patch -p1 -i ../10-android-modules.patch

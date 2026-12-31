@@ -333,7 +333,7 @@ bool CGUIWindowPictures::ShowPicture(int iItem, bool startSlideShow)
   //! @todo this should be reactive, based on a given event app player should stop the playback
   const auto& components = CServiceBroker::GetAppComponents();
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-  if (appPlayer->IsPlayingVideo())
+  if (appPlayer->IsPlayingVideo() || appPlayer->HasNextVideo())
     g_application.StopPlaying();
 
   CSlideShowDelegator& slideShow = CServiceBroker::GetSlideShowDelegator();
@@ -366,7 +366,11 @@ bool CGUIWindowPictures::ShowPicture(int iItem, bool startSlideShow)
   m_slideShowStarted = true;
   CServiceBroker::GetGUI()->GetWindowManager().ActivateWindow(WINDOW_SLIDESHOW);
   if (!startSlideShow)
-    m_viewControl.SetSelectedItem(slideShow.GetCurrentSlide()->GetPath());
+  {
+    const auto slide{slideShow.GetCurrentSlide()};
+    if (slide)
+      m_viewControl.SetSelectedItem(slide->GetPath());
+  }
 
   return true;
 }
@@ -377,7 +381,7 @@ void CGUIWindowPictures::OnShowPictureRecursive(const std::string& strPath)
   //! @todo this should be reactive, based on a given event app player should stop the playback
   const auto& components = CServiceBroker::GetAppComponents();
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-  if (appPlayer->IsPlayingVideo())
+  if (appPlayer->IsPlayingVideo() || appPlayer->HasNextVideo())
     g_application.StopPlaying();
 
   CSlideShowDelegator& slideShow = CServiceBroker::GetSlideShowDelegator();
@@ -563,7 +567,7 @@ void CGUIWindowPictures::LoadPlayList(const std::string& strPlayList)
     //! @todo this should be reactive, based on a given event app player should stop the playback
     const auto& components = CServiceBroker::GetAppComponents();
     const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-    if (appPlayer->IsPlayingVideo())
+    if (appPlayer->IsPlayingVideo() || appPlayer->HasNextVideo())
       g_application.StopPlaying();
 
     CSlideShowDelegator& slideShow = CServiceBroker::GetSlideShowDelegator();

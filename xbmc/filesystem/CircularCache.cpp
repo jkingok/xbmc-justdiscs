@@ -12,6 +12,7 @@
 #include "utils/log.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <string.h>
 
@@ -38,7 +39,9 @@ CCircularCache::~CCircularCache()
 int CCircularCache::Open()
 {
 #ifdef TARGET_WINDOWS
-  m_handle = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, m_size, NULL);
+  m_handle = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE,
+                               static_cast<DWORD>(static_cast<uint64_t>(m_size) >> 32),
+                               static_cast<DWORD>(m_size), NULL);
   if(m_handle == NULL)
     return CACHE_RC_ERROR;
   m_buf = (uint8_t*)MapViewOfFile(m_handle, FILE_MAP_ALL_ACCESS, 0, 0, 0);
@@ -283,6 +286,7 @@ bool CCircularCache::Reset(int64_t pos)
 
 int64_t CCircularCache::CachedDataEndPosIfSeekTo(int64_t iFilePosition)
 {
+  std::unique_lock lock(m_sync);
   if (IsCachedPosition(iFilePosition))
     return m_end;
   return iFilePosition;
@@ -290,16 +294,19 @@ int64_t CCircularCache::CachedDataEndPosIfSeekTo(int64_t iFilePosition)
 
 int64_t CCircularCache::CachedDataStartPos()
 {
+  std::unique_lock lock(m_sync);
   return m_beg;
 }
 
 int64_t CCircularCache::CachedDataEndPos()
 {
+  std::unique_lock lock(m_sync);
   return m_end;
 }
 
 bool CCircularCache::IsCachedPosition(int64_t iFilePosition)
 {
+  std::unique_lock lock(m_sync);
   return iFilePosition >= m_beg && iFilePosition <= m_end;
 }
 

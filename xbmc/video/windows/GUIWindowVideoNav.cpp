@@ -57,6 +57,7 @@
 #include "video/VideoInfoScanner.h"
 #include "video/VideoLibrary.h"
 #include "video/VideoLibraryQueue.h"
+#include "video/VideoUtils.h"
 #include "video/dialogs/GUIDialogVideoInfo.h"
 #include "video/jobs/VideoLibraryRefreshingSourceJob.h"
 #include "view/GUIViewState.h"
@@ -107,7 +108,9 @@ bool CGUIWindowVideoNav::OnAction(const CAction &action)
 
     if (pItem && pItem->HasVideoInfoTag())
     {
-      CVideoLibraryQueue::GetInstance().MarkAsWatched(pItem, pItem->GetVideoInfoTag()->GetPlayCount() == 0);
+      const bool watched = pItem->GetVideoInfoTag()->GetPlayCount() == 0;
+      if (VIDEO::UTILS::CanMarkWatched(*pItem, watched))
+        CVideoLibraryQueue::GetInstance().MarkAsWatched(pItem, watched);
       return true;
     }
   }
@@ -178,7 +181,7 @@ bool CGUIWindowVideoNav::OnMessage(CGUIMessage& message)
               *(item.GetVideoInfoTag()) = XFILE::CVideoDatabaseFile::GetVideoTag(item.GetURL());
               if (!item.GetVideoInfoTag()->IsEmpty())
               {
-                item.SetPath(item.GetVideoInfoTag()->m_strFileNameAndPath);
+                item.SetDynPath(item.GetVideoInfoTag()->m_strFileNameAndPath);
                 OnItemInfo(item);
               }
             }
@@ -880,8 +883,9 @@ void CGUIWindowVideoNav::GetContextButtons(int itemNumber, CContextButtons &butt
       { // non-video db items, file operations are allowed
         if ((CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(
                  CSettings::SETTING_FILELISTS_ALLOWFILEDELETION) &&
-             CUtil::SupportsWriteFileOperations(item->GetPath())) ||
-            (inPlaylists && URIUtils::GetFileName(item->GetPath()) != "PartyMode-Video.xsp" &&
+             CUtil::SupportsDeleteAndRename(item->GetPath())) ||
+            (inPlaylists && !URIUtils::IsInArchive(item->GetPath()) &&
+             URIUtils::GetFileName(item->GetPath()) != "PartyMode-Video.xsp" &&
              (PLAYLIST::IsPlayList(*item) || PLAYLIST::IsSmartPlayList(*item))))
         {
           buttons.Add(CONTEXT_BUTTON_DELETE, 117);

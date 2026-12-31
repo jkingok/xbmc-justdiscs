@@ -55,7 +55,7 @@ private:
   bool m_checkHdr = false;
 
   CEvent m_loadPic;
-  bool m_isLoading = false;
+  std::atomic_bool m_isLoading{false};
 
   CGUIWindowSlideShow* m_pCallback = nullptr;
 };
@@ -137,6 +137,7 @@ private:
                 SortOrder order = SortOrder::ASCENDING,
                 SortAttribute sortAttributes = SortAttributeNone);
   bool PlayVideo();
+  void VideoStopped();
   bool PlayMotion();
   void EndMotion();
   void CloseMotionClip();
@@ -178,6 +179,7 @@ private:
   bool m_bPause;
   bool m_bPlayingVideo;
   int m_iVideoSlide = -1;
+  bool m_openingVideo = false; //!< The file of a video slide is being resolved
   bool m_bPlayingMotion = false;
   std::string m_motionClip;
   int m_iMotionSlide = -1;
@@ -192,6 +194,10 @@ private:
   std::atomic_bool m_hdrStale{false};
   //! Reset() ran on another thread and left replacing the pictures to the GUI thread
   std::atomic_bool m_replacePictures{false};
+  bool m_reloadAsSRGB[2]{false, false}; //!< slot is loading again as sRGB after leaving HDR
+  std::unique_ptr<CTexture> m_sRGBTexture[2]; //!< loaded sRGB copy, swapped in by Process()
+  int m_sRGBReloadSlide[2]{-1, -1}; //!< slide each slot last tried to load again as sRGB
+  std::string m_picturePath[2]; //!< file each slot's picture is from, as a shuffle moves the slides
 
   std::vector<CFileItemPtr> m_slides;
 

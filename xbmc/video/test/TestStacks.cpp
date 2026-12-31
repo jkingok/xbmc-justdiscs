@@ -21,6 +21,7 @@
 #include "settings/SettingsComponent.h"
 #include "test/TestUtils.h"
 #include "utils/RegExp.h"
+#include "utils/SaveFileStateJob.h"
 #include "utils/URIUtils.h"
 #include "video/Bookmark.h"
 #include "video/VideoFileItemClassify.h"
@@ -28,6 +29,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -200,6 +202,32 @@ TEST_F(TestStacks, TestChosenDiscStackPartWithoutTimes)
   EXPECT_EQ(options.starttime, 0.0);
 }
 
+TEST_F(TestStacks, TestResolvedDiscStackPartKeepsItsPath)
+{
+  const std::string movieFolder =
+      XBMC_REF_FILE_PATH("xbmc/video/test/testdata/moviestack_dvdiso/Movie_(2001)");
+  CFileItemList items;
+  CDirectory::GetDirectory(movieFolder, items, VIDEO_EXTENSIONS, DIR_FLAG_DEFAULTS);
+  items.Stack();
+  ASSERT_EQ(items.Size(), 1);
+
+  CApplicationStackHelper stackHelper;
+  ASSERT_TRUE(stackHelper.InitializeStack(*items.Get(0)));
+
+  std::vector<std::string> paths;
+  CStackDirectory::GetPaths(items.Get(0)->GetDynPath(), paths);
+  ASSERT_EQ(paths.size(), 2);
+
+  const std::string playlist{"bluray://part1/BDMV/PLAYLIST/00800.mpls"};
+  CFileItem part{paths[0], false};
+  part.SetDynPath(playlist);
+  stackHelper.SetStackPartPath(part);
+
+  const CFileItem& stackPart{stackHelper.SetStackPartAsCurrent(0)};
+  EXPECT_EQ(stackPart.GetPath(), paths[0]);
+  EXPECT_EQ(stackPart.GetDynPath(), playlist);
+}
+
 TEST_F(TestStacks, TestDiscStackPartLeftBySeekKeepsItsPosition)
 {
   const std::string movieFolder =
@@ -255,6 +283,47 @@ TEST_F(TestStacks, TestDiscStackPartLeftBySeekKeepsItsPosition)
   EXPECT_EQ(bookmark.timeInSeconds, -1.0);
 }
 
+// The time of a Blu-ray's playlist that finished is past any end
+TEST_F(TestStacks, TestFinishedPartOnlyFinishesTheStackIfItIsTheLast)
+{
+  const std::string movieFolder =
+      XBMC_REF_FILE_PATH("xbmc/video/test/testdata/moviestack_dvdiso/Movie_(2001)");
+  CFileItemList items;
+  CDirectory::GetDirectory(movieFolder, items, VIDEO_EXTENSIONS, DIR_FLAG_DEFAULTS);
+  items.Stack();
+  ASSERT_EQ(items.Size(), 1);
+
+  const auto stackHelper{std::make_shared<CApplicationStackHelper>()};
+  ASSERT_TRUE(stackHelper->InitializeStack(*items.Get(0)));
+
+  std::vector<std::string> paths;
+  CStackDirectory::GetPaths(items.Get(0)->GetDynPath(), paths);
+  ASSERT_EQ(paths.size(), 2);
+  const CFileItem part1{paths[0], false};
+  const CFileItem part2{paths[1], false};
+  stackHelper->SetStackPartStartTime(part2, 600s);
+  stackHelper->SetStackTotalTime(1200s);
+
+  CBookmark bookmark;
+  bookmark.timeInSeconds = bookmark.totalTimeInSeconds = std::numeric_limits<double>::max() / 1000;
+  KODI::APPLICATION::UpdateTimedStackBookmark(bookmark, part1, stackHelper);
+  EXPECT_TRUE(stackHelper->IsCurrentPartFinished());
+  EXPECT_EQ(bookmark.timeInSeconds, 600.0);
+  EXPECT_EQ(bookmark.totalTimeInSeconds, 1200.0);
+
+  bookmark.timeInSeconds = bookmark.totalTimeInSeconds = std::numeric_limits<double>::max() / 1000;
+  KODI::APPLICATION::UpdateTimedStackBookmark(bookmark, part2, stackHelper);
+  EXPECT_TRUE(stackHelper->IsCurrentPartFinished());
+  EXPECT_GE(bookmark.timeInSeconds, 1200.0);
+
+  // A part that was stopped keeps its place in the stack
+  bookmark.timeInSeconds = 300.0;
+  bookmark.totalTimeInSeconds = 600.0;
+  KODI::APPLICATION::UpdateTimedStackBookmark(bookmark, part2, stackHelper);
+  EXPECT_FALSE(stackHelper->IsCurrentPartFinished());
+  EXPECT_EQ(bookmark.timeInSeconds, 900.0);
+}
+
 TEST_F(TestStacks, TestPartlyTimedDiscStack)
 {
   const std::string movieFolder =
@@ -284,6 +353,38 @@ TEST_F(TestStacks, TestPartlyTimedDiscStack)
   // Not part of the stack
   EXPECT_FALSE(KODI::APPLICATION::IsPartlyTimedDiscStack(
       CFileItem{movieFolder + "/other.iso", false}, stackHelper));
+}
+
+TEST_F(TestStacks, TestResolvedDiscStackPartKeepsTheStackIdentity)
+{
+  // An add-on's disc stack is known by the add-on's url, whatever its parts resolve to
+  const std::string movieFolder =
+      XBMC_REF_FILE_PATH("xbmc/video/test/testdata/moviestack_dvdiso/Movie_(2001)");
+  CFileItemList items;
+  CDirectory::GetDirectory(movieFolder, items, VIDEO_EXTENSIONS, DIR_FLAG_DEFAULTS);
+  items.Stack();
+  ASSERT_EQ(items.Size(), 1);
+
+  const std::string addonUrl{"plugin://plugin.video.test/?movie=1"};
+  CFileItem stack{addonUrl, false};
+  stack.SetDynPath(items.Get(0)->GetDynPath());
+
+  CApplicationStackHelper stackHelper;
+  ASSERT_TRUE(stackHelper.InitializeStack(stack));
+
+  std::vector<std::string> paths;
+  CStackDirectory::GetPaths(stack.GetDynPath(), paths);
+  ASSERT_EQ(paths.size(), 2);
+
+  const std::string playlist{"bluray://part1/BDMV/PLAYLIST/00800.mpls"};
+  CFileItem part{paths[0], false};
+  part.SetDynPath(playlist);
+  stackHelper.SetStackPartPath(part);
+
+  const auto aggregate{stackHelper.GetStack(CFileItem{playlist, false})};
+  ASSERT_NE(aggregate, nullptr);
+  EXPECT_EQ(aggregate->GetPath(), addonUrl);
+  EXPECT_EQ(CSaveFileState::ProgressTrackingFileOf(*aggregate), addonUrl);
 }
 
 TEST_F(TestStacks, TestMovieFilesStackBlurayIso)
@@ -826,16 +927,11 @@ TEST_F(TestStacks, TestMovieFilesStackFolderFilesDiscNPart)
 TEST_F(TestStacks, TestConstructStackPath)
 {
   CFileItemList items;
-  CFileItem item;
 
   // File stack
 
-  item.SetPath("smb://somepath/movie_part_1.mkv");
-  items.Add(std::make_shared<CFileItem>(item));
-
-  CFileItem item2;
-  item2.SetPath("smb://somepath/movie_part_2.mkv");
-  items.Add(std::make_shared<CFileItem>(item2));
+  items.Add(std::make_shared<CFileItem>("smb://somepath/movie_part_1.mkv", false));
+  items.Add(std::make_shared<CFileItem>("smb://somepath/movie_part_2.mkv", false));
 
   std::vector<int> index(2);
   index[0] = 0;
@@ -867,11 +963,8 @@ TEST_F(TestStacks, TestConstructStackPath)
 
   items.Clear();
 
-  item.SetPath("smb://somepath/movie/movie_part_1/file.mkv");
-  items.Add(std::make_shared<CFileItem>(item));
-
-  item2.SetPath("smb://somepath/movie/movie_part_2/file.mkv");
-  items.Add(std::make_shared<CFileItem>(item2));
+  items.Add(std::make_shared<CFileItem>("smb://somepath/movie/movie_part_1/file.mkv", false));
+  items.Add(std::make_shared<CFileItem>("smb://somepath/movie/movie_part_2/file.mkv", false));
 
   index[0] = 0;
   index[1] = 1;

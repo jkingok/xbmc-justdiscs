@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -97,7 +98,35 @@ public:
    * @brief Get the EDL edit list in cache.
    * @return The EDL edits or an empty vector if no edits exist.
    */
-  const std::vector<EDL::Edit>& GetEditList() const;
+  std::vector<EDL::Edit> GetEditList() const;
+
+  /*!
+   * @brief Set the EDL edits with their times in the file, cuts included.
+   * @param edits The edits, sorted by start. None if the bookmarks of the file's episodes aren't
+   * places in it (see CEdl::AreEpisodesCut()).
+   * @param length The length of the file, 0 if it isn't known.
+   */
+  void SetFileEdits(const std::vector<EDL::Edit>& edits, std::chrono::milliseconds length);
+
+  /*!
+   * @brief Get the place in the file of a time of the player, which leaves out what is cut.
+   * @param time The time as the player shows it. Where there is a cut, the place is after it.
+   */
+  std::chrono::milliseconds GetTimeInFile(std::chrono::milliseconds time) const;
+
+  /*!
+   * @brief Get the time of the player for a place in the file.
+   * @param timeInFile The place. The time of one that is cut is where the cut is.
+   */
+  std::chrono::milliseconds GetTimeWithoutCuts(std::chrono::milliseconds timeInFile) const;
+
+  /*!
+   * @brief Whether a place in the file is cut with all that follows, as the episodes after the one
+   * that plays are.
+   * @param timeInFile The place.
+   * @return false also if the length of the file isn't known, or if the place is past it.
+   */
+  bool IsCutToEnd(std::chrono::milliseconds timeInFile) const;
 
   /*!
    * @brief Set the list of cut markers in cache.
@@ -109,7 +138,7 @@ public:
    * @brief Get the list of cut markers from cache.
    * @return The list of cut markers or an empty vector if no cuts exist.
    */
-  const std::vector<std::chrono::milliseconds>& GetCuts() const;
+  std::vector<std::chrono::milliseconds> GetCuts() const;
 
   /*!
    * @brief Set the list of scene markers in cache.
@@ -121,7 +150,7 @@ public:
    * @brief Get the list of scene markers markers from cache.
    * @return The list of scene markers or an empty vector if no scene exist.
    */
-  const std::vector<std::chrono::milliseconds>& GetSceneMarkers() const;
+  std::vector<std::chrono::milliseconds> GetSceneMarkers() const;
 
   void SetChapters(const std::vector<std::pair<std::string, int64_t>>& chapters);
 
@@ -129,7 +158,7 @@ public:
    * @brief Get the chapter list in cache.
    * @return The list of chapters or an empty vector if no chapters exist.
    */
-  const std::vector<std::pair<std::string, int64_t>>& GetChapters() const;
+  std::vector<std::pair<std::string, int64_t>> GetChapters() const;
 
   /*!
    * \brief Set the list of bookmarks in cache.
@@ -141,7 +170,12 @@ public:
    * \brief Get the list of bookmarks from cache.
    * \return The list of bookmarks or an empty vector if no scene exist.
    */
-  const std::vector<std::chrono::milliseconds>& GetBookmarks() const;
+  std::vector<std::chrono::milliseconds> GetBookmarks() const;
+
+  /*!
+   * \brief Get a counter that changes whenever the content info is modified.
+   */
+  uint64_t GetContentGeneration() const { return m_contentGeneration; }
 
   // render info
   void SetRenderClockSync(bool enabled);
@@ -264,6 +298,7 @@ protected:
   } m_playerSubtitleInfo;
 
   mutable CCriticalSection m_contentSection;
+  std::atomic<uint64_t> m_contentGeneration{0};
   struct SContentInfo
   {
   public:
@@ -278,6 +313,29 @@ protected:
       * @return the list of edits in cache
       */
     const std::vector<EDL::Edit>& GetEditList() const { return m_editList; }
+
+    /*!
+      * @brief Set the EDL edits with their times in the file in cache.
+      * @param edits the edits to store in cache
+      * @param length the length of the file
+      */
+    void SetFileEdits(const std::vector<EDL::Edit>& edits, std::chrono::milliseconds length)
+    {
+      m_fileEdits = edits;
+      m_fileLength = length;
+    }
+
+    /*!
+      * @brief Get the EDL edits with their times in the file in cache.
+      * @return the edits in cache
+      */
+    const std::vector<EDL::Edit>& GetFileEdits() const { return m_fileEdits; }
+
+    /*!
+      * @brief Get the length of the file in cache.
+      * @return the length, 0 if it isn't known
+      */
+    std::chrono::milliseconds GetFileLength() const { return m_fileLength; }
 
     /*!
       * @brief Save the list of cut markers in cache.
@@ -342,6 +400,8 @@ protected:
     void Reset()
     {
       m_editList.clear();
+      m_fileEdits.clear();
+      m_fileLength = {};
       m_chapters.clear();
       m_cuts.clear();
       m_sceneMarkers.clear();
@@ -351,6 +411,10 @@ protected:
   private:
     /*!< list of EDL edits */
     std::vector<EDL::Edit> m_editList;
+    /*!< edits with their times in the file */
+    std::vector<EDL::Edit> m_fileEdits;
+    /*!< length of the file, with what is cut */
+    std::chrono::milliseconds m_fileLength{0};
     /*!< name and position for chapters */
     std::vector<std::pair<std::string, int64_t>> m_chapters;
     /*!< position for EDL cuts */

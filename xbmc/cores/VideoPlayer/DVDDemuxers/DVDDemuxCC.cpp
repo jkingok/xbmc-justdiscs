@@ -24,8 +24,6 @@
 #include "utils/log.h"
 
 #include <algorithm>
-#include <iterator>
-#include <ranges>
 #include <utility>
 
 namespace COLOR = KODI::UTILS::COLOR;
@@ -179,7 +177,7 @@ DemuxPacket* CDVDDemuxCC::Read(DemuxPacket *pSrcPacket)
   }
 
   // Move temp buffer to reorder buffer
-  std::ranges::move(std::views::reverse(m_ccTempBuffer), std::back_inserter(m_ccReorderBuffer));
+  MoveCaptionBlocks(m_ccTempBuffer, m_ccReorderBuffer);
 
   if (!m_parser)
   {
@@ -214,7 +212,7 @@ void CDVDDemuxCC::Handler(int service, void *userdata)
   unsigned int idx;
 
   // switch back from 608 fallback if we got 708
-  if (ctx->m_ccDecoder->m_seen608 && ctx->m_ccDecoder->m_seen708)
+  if (ctx->m_ccDecoder->m_seen608 && (ctx->m_ccDecoder->m_seen708 || service != 0))
   {
     for (idx = 0; idx < ctx->m_streamdata.size(); idx++)
     {
@@ -224,6 +222,14 @@ void CDVDDemuxCC::Handler(int service, void *userdata)
     if (idx < ctx->m_streamdata.size())
     {
       ctx->m_streamdata.erase(ctx->m_streamdata.begin() + idx);
+      // A stream can be moved but not assigned, so std::erase_if can't remove it
+      std::vector<CDemuxStreamSubtitle> streams;
+      for (CDemuxStreamSubtitle& stream : ctx->m_streams)
+      {
+        if (stream.uniqueId != 0)
+          streams.push_back(std::move(stream));
+      }
+      ctx->m_streams = std::move(streams);
       ctx->m_ccDecoder->m_seen608 = false;
     }
     if (service == 0)

@@ -18,6 +18,8 @@
 #endif
 
 #ifdef TARGET_POSIX
+#include "platform/posix/utils/Descriptors.h"
+
 #include <dirent.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -392,6 +394,18 @@ std::string CUtil::GetTitleFromPath(const CURL& url, bool bIsFolder /* = false *
     {
       strFilename = url.GetHostName();
     }
+  }
+
+  // Folder or USB storage of this device (wasm)
+  else if (url.IsProtocol("device") && strFilename.empty())
+  {
+    std::vector<CMediaSource> drives;
+    CServiceBroker::GetMediaManager().GetLocalDrives(drives);
+    CServiceBroker::GetMediaManager().GetRemovableDrives(drives);
+    const std::string root = "device://" + url.GetHostName() + "/";
+    const auto it = std::ranges::find_if(drives, [&root](const CMediaSource& drive)
+                                         { return drive.strPath == root; });
+    strFilename = it != drives.end() ? it->strName : url.GetHostName();
   }
 
   // Root file views
@@ -1634,6 +1648,20 @@ bool CUtil::SupportsWriteFileOperations(const std::string& strPath)
   return false;
 }
 
+bool CUtil::SupportsDeleteAndRename(const std::string& path)
+{
+  std::vector<std::string> paths;
+  if (URIUtils::IsStack(path))
+    return CStackDirectory::GetPaths(path, paths) &&
+           std::ranges::all_of(paths, SupportsDeleteAndRename);
+  if (URIUtils::IsMultiPath(path))
+    return CMultiPathDirectory::GetPaths(path, paths) &&
+           std::ranges::any_of(paths, SupportsDeleteAndRename);
+
+  // A blank path would pass for a local one, and be the root folder when deleted
+  return !path.empty() && !CURL(path).HasParentInHostname() && SupportsWriteFileOperations(path);
+}
+
 bool CUtil::SupportsReadFileOperations(const std::string& strPath)
 {
   return !URIUtils::IsVideoDb(strPath);
@@ -1723,6 +1751,7 @@ bool CUtil::Command(const std::vector<std::string>& arrArgs, bool waitExit)
   printf("\n");
 #endif
 
+  const long descriptorLimit = KODI::UTILS::POSIX::GetDescriptorLimit();
   pid_t child = fork();
   int n = 0;
   if (child == 0)
@@ -1736,9 +1765,7 @@ bool CUtil::Command(const std::vector<std::string>& arrArgs, bool waitExit)
       else if (child != 0)
         _exit(0);
     }
-    close(0);
-    close(1);
-    close(2);
+    KODI::UTILS::POSIX::CloseDescriptorsFrom(0, descriptorLimit);
     if (!arrArgs.empty())
     {
       char **args = (char **)alloca(sizeof(char *) * (arrArgs.size() + 3));
@@ -1747,6 +1774,7 @@ bool CUtil::Command(const std::vector<std::string>& arrArgs, bool waitExit)
         args[i] = const_cast<char *>(arrArgs[i].c_str());
       execvp(args[0], args);
     }
+    _exit(127);
   }
   else
   {
@@ -2069,13 +2097,11 @@ int CUtil::DetermineArchiveAndScanForAssociatedItems(const std::string& path,
                                                      std::vector<std::string>& associatedFiles,
                                                      int depth /* = 0 */)
 {
-  std::string archiveExtensions{CServiceBroker::GetFileExtensionProvider().GetArchiveExtensions()};
-  if (!archiveExtensions.empty() && archiveExtensions.back() != '|')
-    archiveExtensions += '|';
-  const std::string extension{URIUtils::GetExtension(path)};
-
+  // .tar.gz and the like are only in the compound list
+  const auto& extensions{CServiceBroker::GetFileExtensionProvider()};
   if (URIUtils::IsRAR(path) || URIUtils::IsZIP(path) ||
-      (!extension.empty() && archiveExtensions.find(extension + "|") != std::string::npos))
+      URIUtils::HasExtension(path, extensions.GetArchiveExtensions() + '|' +
+                                       extensions.GetCompoundArchiveExtensions()))
   {
     return ScanArchiveForAssociatedItems(path, videoName, item_exts, associatedFiles, depth);
   }

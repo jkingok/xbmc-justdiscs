@@ -42,6 +42,11 @@ extern "C"
 
 #include <gbm.h>
 
+#if defined(HAVE_NVDEC)
+#include "cores/VideoPlayer/DVDCodecs/Video/NVDEC.h"
+#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererNVDECGLES.h"
+#endif
+
 using namespace KODI::WINDOWING::GBM;
 
 using namespace std::chrono_literals;
@@ -90,6 +95,11 @@ bool CWinSystemGbmGLESContext::InitWindowSystem()
   {
     GBM::VAAPIRegister(m_vaapiProxy.get(), deepColor);
   }
+
+#if defined(HAVE_NVDEC)
+  if (NVDEC::CDecoder::Register(m_eglContext.GetEGLDisplay()))
+    CRendererNVDECGLES::Register();
+#endif
 
   CRendererDRMPRIMEGLES::Register();
   CRendererDRMPRIME::Register();
@@ -153,11 +163,15 @@ void CWinSystemGbmGLESContext::PresentRender(bool rendered, bool videoLayer)
       if (async)
       {
         int fd = m_DRM->TakeOutFenceFd();
+        const bool flipFailed = m_DRM->TakeFlipFailed();
         if (fd != -1)
         {
           m_eglFence->CreateKMSFence(fd);
-          m_eglFence->WaitSyncGPU();
+          if (flipFailed || m_previousCommitUnfenced ||
+              m_GBM->GetDevice().GetSurface().ReleasedBufferInUse())
+            m_eglFence->WaitSyncGPU();
         }
+        m_previousCommitUnfenced = flipFailed || fd == -1;
       }
 #endif
 

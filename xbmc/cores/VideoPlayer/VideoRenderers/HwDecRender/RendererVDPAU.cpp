@@ -70,6 +70,10 @@ bool CRendererVDPAU::Configure(const VideoPicture &picture, float fps, unsigned 
 bool CRendererVDPAU::ConfigChanged(const VideoPicture &picture)
 {
   CVdpauRenderPicture *pic = dynamic_cast<CVdpauRenderPicture*>(picture.videoBuffer);
+  // a buffer from another decoder, e.g. NVDEC after a stream change
+  if (!pic)
+    return true;
+
   if (pic->procPic.isYuv && !m_isYuv)
     return true;
 
@@ -144,13 +148,10 @@ bool CRendererVDPAU::Supports(ERENDERFEATURE feature) const
     if (!m_isYuv)
       return true;
   }
-  else if (feature == RENDERFEATURE_STRETCH         ||
-           feature == RENDERFEATURE_ZOOM            ||
-           feature == RENDERFEATURE_VERTICAL_SHIFT  ||
-           feature == RENDERFEATURE_PIXEL_RATIO     ||
-           feature == RENDERFEATURE_POSTPROCESS     ||
-           feature == RENDERFEATURE_ROTATION        ||
-           feature == RENDERFEATURE_NONLINSTRETCH)
+  else if (feature == RENDERFEATURE_STRETCH || feature == RENDERFEATURE_ZOOM ||
+           feature == RENDERFEATURE_VERTICAL_SHIFT || feature == RENDERFEATURE_PIXEL_RATIO ||
+           feature == RENDERFEATURE_POSTPROCESS || feature == RENDERFEATURE_ROTATION ||
+           feature == RENDERFEATURE_NONLINSTRETCH || feature == RENDERFEATURE_FRAME_BLENDING)
     return true;
 
   return false;

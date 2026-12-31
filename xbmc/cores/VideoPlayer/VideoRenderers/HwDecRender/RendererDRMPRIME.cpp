@@ -15,7 +15,6 @@
 #include "cores/VideoPlayer/VideoRenderers/HwDecRender/VideoLayerBridgeDRMPRIME.h"
 #include "cores/VideoPlayer/VideoRenderers/RenderFactory.h"
 #include "cores/VideoPlayer/VideoRenderers/RenderFlags.h"
-#include "settings/DisplaySettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "settings/lib/Setting.h"
@@ -26,6 +25,17 @@
 #include "windowing/gbm/drm/DRMAtomic.h"
 
 using namespace KODI::WINDOWING::GBM;
+
+CRendererDRMPRIME::CRendererDRMPRIME()
+{
+  // Hold the bridge from construction: while only the window system owns it,
+  // CWinSystemGbm::FlipPage treats that as the end of video and releases the
+  // video plane.
+  auto* winSystem = static_cast<CWinSystemGbm*>(CServiceBroker::GetWinSystem());
+  if (winSystem)
+    m_videoLayerBridge =
+        std::dynamic_pointer_cast<CVideoLayerBridgeDRMPRIME>(winSystem->GetVideoLayerBridge());
+}
 
 CRendererDRMPRIME::~CRendererDRMPRIME()
 {
@@ -151,12 +161,15 @@ void CRendererDRMPRIME::ManageRenderArea()
   CBaseRenderer::ManageRenderArea();
 
   RESOLUTION_INFO info = CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo();
-  if (info.iScreenWidth != info.iWidth)
+  if (info.iScreenWidth != info.iWidth && info.iWidth > 0 && info.iHeight > 0)
   {
-    CalcDestRect(0, 0, info.iScreenWidth, info.iScreenHeight,
-                 GetAspectRatio() * CDisplaySettings::GetInstance().GetPixelRatio(),
-                 CDisplaySettings::GetInstance().GetZoomAmount(),
-                 CDisplaySettings::GetInstance().GetVerticalShift(), m_planeDestRect);
+    // The plane is placed in the mode's pixels and the GUI runs at a lower resolution. Scale
+    // where the picture was laid out rather than laying it out again from the frame's ratio,
+    // which would undo a picture cut to its content or to the screen's shape.
+    const float scaleX = static_cast<float>(info.iScreenWidth) / info.iWidth;
+    const float scaleY = static_cast<float>(info.iScreenHeight) / info.iHeight;
+    m_planeDestRect = CRect(m_destRect.x1 * scaleX, m_destRect.y1 * scaleY, m_destRect.x2 * scaleX,
+                            m_destRect.y2 * scaleY);
   }
   else
   {
@@ -240,7 +253,11 @@ void CRendererDRMPRIME::Update()
 void CRendererDRMPRIME::RenderUpdate(
     int index, int index2, bool clear, unsigned int flags, unsigned int alpha)
 {
-  if (m_iLastRenderBuffer == index && m_videoLayerBridge)
+  // The GUI pass lays the picture out through Update(), and is skipped while the GUI is idle.
+  ManageRenderArea();
+
+  if (m_iLastRenderBuffer == index && m_videoLayerBridge && m_sourceRect == m_shownSourceRect &&
+      m_planeDestRect == m_shownDestRect)
   {
     m_videoLayerBridge->UpdateVideoPlane();
     return;
@@ -264,9 +281,19 @@ void CRendererDRMPRIME::RenderUpdate(
   if (m_iLastRenderBuffer == -1)
     m_videoLayerBridge->Configure(buffer);
 
-  m_videoLayerBridge->SetVideoPlane(buffer, m_planeDestRect);
+  // m_sourceRect is in the picture's pixels; the plane reads the buffer's.
+  const float scaleX =
+      m_sourceWidth > 0 ? static_cast<float>(buffer->GetWidth()) / m_sourceWidth : 1.0f;
+  const float scaleY =
+      m_sourceHeight > 0 ? static_cast<float>(buffer->GetHeight()) / m_sourceHeight : 1.0f;
+  const CRect source(m_sourceRect.x1 * scaleX, m_sourceRect.y1 * scaleY, m_sourceRect.x2 * scaleX,
+                     m_sourceRect.y2 * scaleY);
+
+  m_videoLayerBridge->SetVideoPlane(buffer, source, m_planeDestRect);
 
   m_iLastRenderBuffer = index;
+  m_shownSourceRect = m_sourceRect;
+  m_shownDestRect = m_planeDestRect;
 }
 
 bool CRendererDRMPRIME::ConfigChanged(const VideoPicture& picture)

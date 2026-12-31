@@ -174,10 +174,9 @@ bool CWin32SMBDirectory::GetDirectory(const CURL& url, CFileItemList &items)
 
     // calculation of size and date costs a little on win32
     // so DIR_FLAG_NO_FILE_INFO flag is ignored
-    const auto& item = fileItems.emplace_back(std::make_shared<CFileItem>(itemName));
+    const auto& item = fileItems.emplace_back(std::make_shared<CFileItem>(itemPath, itemName));
 
     item->SetFolder(isDir);
-    item->SetPath(itemPath);
 
     using KODI::TIME::FileTime;
     FileTime localTime{};
@@ -484,8 +483,8 @@ static bool localGetNetworkResources(struct _NETRESOURCEW* basePathToScanPtr, co
               std::string remoteNameUtf8;
               if (g_charsetConverter.wToUTF8(remoteName.substr(2), remoteNameUtf8, true) && !remoteNameUtf8.empty())
               {
-                CFileItemPtr pItem(new CFileItem(remoteNameUtf8));
-                pItem->SetPath(urlPrefixForItems + remoteNameUtf8 + '/');
+                CFileItemPtr pItem(
+                    new CFileItem(urlPrefixForItems + remoteNameUtf8 + '/', remoteNameUtf8));
                 pItem->SetFolder(true);
                 items.Add(pItem);
               }
@@ -518,8 +517,8 @@ static bool localGetNetworkResources(struct _NETRESOURCEW* basePathToScanPtr, co
                 std::string shareNameUtf8;
                 if (g_charsetConverter.wToUTF8(serverShareName.substr(slashPos + 1), shareNameUtf8, true) && !shareNameUtf8.empty())
                 {
-                  CFileItemPtr pItem(new CFileItem(shareNameUtf8));
-                  pItem->SetPath(urlPrefixForItems + shareNameUtf8 + '/');
+                  CFileItemPtr pItem(
+                      new CFileItem(urlPrefixForItems + shareNameUtf8 + '/', shareNameUtf8));
                   pItem->SetFolder(true);
                   if (curResource.dwDisplayType == RESOURCEDISPLAYTYPE_SHAREADMIN)
                     pItem->SetProperty("file:hidden", true);
@@ -630,8 +629,8 @@ static bool localGetShares(const std::wstring& serverNameToScan, const std::stri
           if (curShare.shi1_netname && curShare.shi1_netname[0] &&
               g_charsetConverter.wToUTF8(curShare.shi1_netname, shareNameUtf8, true) && !shareNameUtf8.empty())
           {
-            CFileItemPtr pItem(new CFileItem(shareNameUtf8));
-            pItem->SetPath(urlPrefixForItems + shareNameUtf8 + '/');
+            CFileItemPtr pItem(
+                new CFileItem(urlPrefixForItems + shareNameUtf8 + '/', shareNameUtf8));
             pItem->SetFolder(true);
             if ((curShare.shi1_type & STYPE_SPECIAL) != 0 || shareNameUtf8.back() == '$')
               pItem->SetProperty("file:hidden", true);
@@ -688,8 +687,7 @@ static bool localGetServers(const std::string& urlPrefixForItems, CFileItemList&
         hostName = ip;
       }
 
-      CFileItemPtr pItem = std::make_shared<CFileItem>(label);
-      pItem->SetPath(urlPrefixForItems + hostName + '/');
+      CFileItemPtr pItem = std::make_shared<CFileItem>(urlPrefixForItems + hostName + '/', label);
       pItem->SetFolder(true);
       items.Add(pItem);
     }
@@ -767,6 +765,7 @@ bool CWin32SMBDirectory::ConnectAndAuthenticate(CURL& url, bool allowPromptForCr
   connInfo.dwType = RESOURCETYPE_ANY;
   connInfo.lpRemoteName = (LPWSTR)serverShareNameW.c_str();
   DWORD connRes;
+  bool loginRefused = false;
 
   for (int i = 0; i < 3; i++) // make up to three attempts to connect
   {
@@ -779,7 +778,18 @@ bool CWin32SMBDirectory::ConnectAndAuthenticate(CURL& url, bool allowPromptForCr
         (connRes == ERROR_ACCESS_DENIED || connRes == ERROR_BAD_USERNAME ||
          connRes == ERROR_INVALID_PASSWORD || connRes == ERROR_LOGON_FAILURE ||
          connRes == ERROR_LOGON_TYPE_NOT_GRANTED || connRes == ERROR_LOGON_NOT_GRANTED))
-      connRes = WNetAddConnection2W(&connInfo, L"", L"guest", CONNECT_TEMPORARY);
+    {
+      loginRefused = true;
+      const DWORD guestRes = WNetAddConnection2W(&connInfo, L"", L"guest", CONNECT_TEMPORARY);
+      // a failed guest login must not hide the error that asks for credentials, unless it's one
+      // that is tried again below
+      if (guestRes == NO_ERROR || guestRes == ERROR_BUSY ||
+          guestRes == ERROR_SESSION_CREDENTIAL_CONFLICT)
+        connRes = guestRes;
+      else
+        CLog::LogF(LOGDEBUG, "Can't connect to \"{}\" as guest. Error code: {}", serverShareName,
+                   guestRes);
+    }
 
     if (connRes == NO_ERROR)
     {
@@ -787,8 +797,10 @@ bool CWin32SMBDirectory::ConnectAndAuthenticate(CURL& url, bool allowPromptForCr
       return true;
     }
 
-    if (connRes == ERROR_ACCESS_DENIED || connRes == ERROR_BAD_USERNAME || connRes == ERROR_INVALID_PASSWORD ||
-        connRes == ERROR_LOGON_FAILURE || connRes == ERROR_LOGON_TYPE_NOT_GRANTED || connRes == ERROR_LOGON_NOT_GRANTED)
+    if (connRes == ERROR_ACCESS_DENIED || connRes == ERROR_BAD_USERNAME ||
+        connRes == ERROR_INVALID_PASSWORD || connRes == ERROR_LOGON_FAILURE ||
+        connRes == ERROR_LOGON_TYPE_NOT_GRANTED || connRes == ERROR_LOGON_NOT_GRANTED ||
+        connRes == ERROR_ACCOUNT_DISABLED)
     {
       if (connRes == ERROR_ACCESS_DENIED)
         CLog::LogF(LOGERROR, "Doesn't have permissions to access \"{}\" {}", serverShareName,
@@ -834,6 +846,9 @@ bool CWin32SMBDirectory::ConnectAndAuthenticate(CURL& url, bool allowPromptForCr
 
   CLog::LogF(LOGWARNING, "Can't connect to \"{}\" {}. Error code: {}", serverShareName, loginDescr,
              (unsigned long)connRes);
+  if (loginRefused && allowPromptForCredential)
+    RequireAuthentication(url);
+
   return false;
 }
 

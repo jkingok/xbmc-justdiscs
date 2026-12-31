@@ -8,6 +8,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "URL.h"
 #include "media/MediaType.h"
 #include "utils/GroupUtils.h"
 #include "utils/SortUtils.h"
@@ -25,8 +26,7 @@ std::shared_ptr<CFileItem> MakeMovieInSet(const std::string& movieTitle,
                                           const std::string& setTitle,
                                           const std::string& setSortTitle)
 {
-  auto item{std::make_shared<CFileItem>(movieTitle)};
-  item->SetPath("videodb://movies/titles/1");
+  auto item{std::make_shared<CFileItem>("videodb://movies/titles/1", movieTitle)};
 
   CVideoInfoTag* tag{item->GetVideoInfoTag()};
   tag->m_type = KODI::MEDIA::NameOf(KODI::MEDIA::TYPE::MOVIE);
@@ -41,8 +41,7 @@ std::shared_ptr<CFileItem> MakeMovieInSet(const std::string& movieTitle,
 
 std::shared_ptr<CFileItem> MakeStandaloneMovie(const std::string& movieTitle)
 {
-  auto item{std::make_shared<CFileItem>(movieTitle)};
-  item->SetPath("videodb://movies/titles/2");
+  auto item{std::make_shared<CFileItem>("videodb://movies/titles/2", movieTitle)};
 
   CVideoInfoTag* tag{item->GetVideoInfoTag()};
   tag->m_type = KODI::MEDIA::NameOf(KODI::MEDIA::TYPE::MOVIE);
@@ -67,6 +66,27 @@ TEST(TestGroupUtils, GroupBySetCarriesSetSortTitle)
   // the grouped set item is what the library list sorts, so it must carry the set's sort title
   EXPECT_EQ(sets[0]->GetVideoInfoTag()->m_strTitle, "The Lord of the Rings Collection");
   EXPECT_EQ(sets[0]->GetVideoInfoTag()->m_strSortTitle, "Lord of the Rings, The");
+}
+
+// With versions flattened the movies are listed as versions, by paths that say so. The set's path
+// lists movies.
+TEST(TestGroupUtils, GroupBySetOfFlattenedVersionsIsASetOfMovies)
+{
+  CFileItemList items;
+  for (const std::string path : {"videodb://movies/genres/5/1/1/10?assetType=1&genreid=5",
+                                 "videodb://movies/genres/5/1/1/11?assetType=1&genreid=5"})
+  {
+    const auto movie{MakeMovieInSet("A Movie", 3, "A Set", "")};
+    items.Add(std::make_shared<CFileItem>(*movie, path));
+  }
+
+  CFileItemList sets;
+  ASSERT_TRUE(GroupUtils::Group(GroupBySet, "videodb://movies/sets/", items, sets));
+  ASSERT_EQ(sets.Size(), 1);
+
+  const CURL url{sets[0]->GetURL()};
+  EXPECT_FALSE(url.HasOption("assetType"));
+  EXPECT_EQ("5", url.GetOption("genreid"));
 }
 
 TEST(TestGroupUtils, GroupBySetWithoutSortTitleLeavesItEmpty)

@@ -20,6 +20,7 @@
 #include "utils/HDRCapabilities.h"
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -202,6 +203,12 @@ public:
   // text input interface
   virtual std::string GetClipboardText(void);
 
+  /*!
+   * \brief Whether text is entered with the keyboard of the operating system
+   *        instead of Kodi's keyboard dialog.
+   */
+  virtual bool UseNativeKeyboard() { return false; }
+
   // Display event callback
   virtual void Register(IDispResource *resource) = 0;
   virtual void Unregister(IDispResource *resource) = 0;
@@ -212,6 +219,9 @@ public:
   void DriveRenderLoop();
 
   // winsystem events
+  // Backends that wake on input drain their queue here. MessagePump() runs after input processing.
+  virtual void PumpInputEvents() {}
+  virtual void WaitForEvent(std::chrono::milliseconds timeout);
   virtual bool MessagePump() { return false; }
 
   // Access render system interface
@@ -285,6 +295,7 @@ public:
   // GUI compositing for HDR: render GUI to FBO, composite with tone mapping
   // colorTransfer: AVCOL_TRC_SMPTE2084 (PQ) or AVCOL_TRC_ARIB_STD_B67 (HLG), 0 to disable
   virtual bool SetGuiCompositing(int colorTransfer) { return false; }
+  virtual bool SupportsGuiCompositing() const { return false; }
   // guiWillRender: hint that GUI rendering is about to fire this frame.
   // When false, implementations should skip FBO bind/clear since no GUI
   // draws will land in the FBO this frame.

@@ -2750,7 +2750,7 @@
       <group id="1" label="16000">
         <setting id="nfs.version" type="integer" label="37051" help="37052">
           <level>2</level>
-          <default>3</default>
+          <default>4</default>
           <constraints>
             <minimum>3</minimum>
             <step>1</step>
@@ -3634,7 +3634,7 @@
         </setting>
         <setting id="videoscreen.livegeometrynarrow" type="integer" parent="videoscreen.livecontentgeometry" label="40853" help="40854">
           <level>3</level>
-          <default>1</default>
+          <default>5</default>
           <constraints>
             <minimum label="40860">1</minimum>
             <step>1</step>
@@ -4077,6 +4077,7 @@
               <condition>HAVE_ANDROID</condition>
               <condition>HAVE_TVOS</condition>
               <condition>HAVE_WASM</condition>
+              <condition>HAVE_WEBOS</condition>
             </or>
           </requirement>
           <level>1</level>

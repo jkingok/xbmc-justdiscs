@@ -27,6 +27,8 @@
 #include <androidjni/AudioManager.h>
 #include <androidjni/AudioTrack.h>
 #include <androidjni/Build.h>
+#include <androidjni/ByteBuffer.h>
+#include <androidjni/JNIThreading.h>
 #include <unistd.h>
 
 // This is an alternative to the linear weighted delay smoothing
@@ -163,35 +165,11 @@ jni::CJNIAudioTrack *CAESinkAUDIOTRACK::CreateAudioTrack(int stream, int sampleR
 
 int CAESinkAUDIOTRACK::AudioTrackWrite(char* audioData, int offsetInBytes, int sizeInBytes)
 {
-  int     written = 0;
-  if (m_jniAudioFormat == CJNIAudioFormat::ENCODING_PCM_FLOAT)
-  {
-    if (m_floatbuf.size() < (sizeInBytes - offsetInBytes) / sizeof(float))
-      m_floatbuf.resize((sizeInBytes - offsetInBytes) / sizeof(float));
-    memcpy(m_floatbuf.data(), audioData + offsetInBytes, sizeInBytes - offsetInBytes);
-    written = m_at_jni->write(m_floatbuf, 0, (sizeInBytes - offsetInBytes) / sizeof(float),
-                              CJNIAudioTrack::WRITE_BLOCKING);
-    written *= sizeof(float);
-  }
-  else if (m_jniAudioFormat == CJNIAudioFormat::ENCODING_IEC61937)
-  {
-    if (m_shortbuf.size() < (sizeInBytes - offsetInBytes) / sizeof(int16_t))
-      m_shortbuf.resize((sizeInBytes - offsetInBytes) / sizeof(int16_t));
-    memcpy(m_shortbuf.data(), audioData + offsetInBytes, sizeInBytes - offsetInBytes);
-    written = m_at_jni->write(m_shortbuf, 0, (sizeInBytes - offsetInBytes) / sizeof(int16_t),
-                              CJNIAudioTrack::WRITE_BLOCKING);
-    written *= sizeof(uint16_t);
-  }
-  else
-  {
-    if (static_cast<int>(m_charbuf.size()) < (sizeInBytes - offsetInBytes))
-      m_charbuf.resize(sizeInBytes - offsetInBytes);
-    memcpy(m_charbuf.data(), audioData + offsetInBytes, sizeInBytes - offsetInBytes);
-    written =
-        m_at_jni->write(m_charbuf, 0, sizeInBytes - offsetInBytes, CJNIAudioTrack::WRITE_BLOCKING);
-  }
-
-  return written;
+  const int size = sizeInBytes - offsetInBytes;
+  // A blocking write has consumed the data when it returns, so Java can read it in place
+  const CJNIByteBuffer buffer{
+      jhobject{xbmc_jnienv()->NewDirectByteBuffer(audioData + offsetInBytes, size)}};
+  return m_at_jni->write(buffer, size, CJNIAudioTrack::WRITE_BLOCKING);
 }
 
 int CAESinkAUDIOTRACK::AudioTrackWrite(char* audioData, int sizeInBytes, int64_t timestamp)
@@ -264,6 +242,15 @@ bool CAESinkAUDIOTRACK::IsSupported(int sampleRateInHz, int channelConfig, int e
 
 bool CAESinkAUDIOTRACK::Initialize(AEAudioFormat &format, std::string &device)
 {
+
+  // Some BSPs fail to reopen immediately when multi-channel or passthrough was in use
+  const int recoveryTimeMS =
+      CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_recoveryTime;
+  if (recoveryTimeMS > 0)
+  {
+    CLog::Log(LOGDEBUG, "Waiting {} ms for sink BSP driver to settle down", recoveryTimeMS);
+    usleep(recoveryTimeMS * 1000);
+  }
 
   // try to recover used device
   if (!m_hasIEC)
@@ -616,9 +603,13 @@ void CAESinkAUDIOTRACK::Deinitialize()
   m_headPos = 0;
   m_headPosOld = 0;
   m_timestampPos = 0;
+  m_timestampFramePos = 0;
+  m_timestampNanoTime = 0;
   m_timestampValid = false;
   m_flushTime = 0;
   m_stampTimer.SetExpired();
+  m_startPending = true;
+  m_startWriteCounter = 0;
 
   m_linearmovingaverage.clear();
 
@@ -685,9 +676,9 @@ void CAESinkAUDIOTRACK::GetDelay(AEDelayStatus& status)
   double delay = m_duration_written - gone;
 
   // latency works way better but is not available everyhwere
-  const int latency = m_at_jni->getLatency();
   const bool isRawPt = m_passthrough && !m_info.m_wantsIECPassthrough;
-  if (!isRawPt && latency != -1)
+  int latency = isRawPt ? -1 : m_at_jni->getLatency();
+  if (latency != -1)
   {
     m_hw_delay = latency / 1000.0;
     // would include entire pipeline including audiotrack buffer
@@ -707,10 +698,12 @@ void CAESinkAUDIOTRACK::GetDelay(AEDelayStatus& status)
       }
       else
       {
+        m_timestampFramePos = m_timestamp.get_framePosition();
+        m_timestampNanoTime = m_timestamp.get_nanoTime();
         m_timestampValid = true;
         // check if frameposition is valid and nano timer less than 50 ms outdated
-        if (m_timestamp.get_framePosition() > 0 &&
-            (CurrentHostCounter() - m_timestamp.get_nanoTime()) < 50 * 1000 * 1000)
+        if (m_timestampFramePos > 0 &&
+            (CurrentHostCounter() - m_timestampNanoTime) < 50 * 1000 * 1000)
           m_stampTimer.Set(1000ms);
         else
           m_stampTimer.Set(100ms);
@@ -718,20 +711,22 @@ void CAESinkAUDIOTRACK::GetDelay(AEDelayStatus& status)
     }
 
     // check if last value was received less than 2 seconds ago
-    const int64_t timestampAge = CurrentHostCounter() - m_timestamp.get_nanoTime();
-    bool validTimestamp =
-        m_timestamp.get_framePosition() > 0 && timestampAge < 2 * 1000 * 1000 * 1000;
+    const int64_t timestampAge = CurrentHostCounter() - m_timestampNanoTime;
+    bool validTimestamp = m_timestampFramePos > 0 && timestampAge < 2 * 1000 * 1000 * 1000;
     if (isRawPt)
     {
       // A future presentation time cannot be extrapolated with an unsigned delta.
       validTimestamp = validTimestamp && m_timestampValid && timestampAge >= 0;
       if (m_flushTime != 0)
       {
-        validTimestamp = validTimestamp && m_timestamp.get_nanoTime() >= m_flushTime;
+        validTimestamp = validTimestamp && m_timestampNanoTime >= m_flushTime;
         if (m_timestampPos == 0)
-          validTimestamp = validTimestamp && m_timestamp.get_framePosition() <=
-                                                 m_duration_written * m_sink_sampleRate;
+          validTimestamp =
+              validTimestamp && m_timestampFramePos <= m_duration_written * m_sink_sampleRate;
       }
+
+      if (m_startPending || (!validTimestamp && m_timestampPos == 0))
+        latency = m_at_jni->getLatency();
     }
 
     if (validTimestamp)
@@ -739,13 +734,12 @@ void CAESinkAUDIOTRACK::GetDelay(AEDelayStatus& status)
       if (usesAdvancedLogging)
       {
         CLog::Log(LOGDEBUG, "Framecounter: {} Time: {} Current-Time: {}",
-                  (m_timestamp.get_framePosition() & UINT64_LOWER_BYTES),
-                  m_timestamp.get_nanoTime(), CurrentHostCounter());
+                  (m_timestampFramePos & UINT64_LOWER_BYTES), m_timestampNanoTime,
+                  CurrentHostCounter());
       }
       uint64_t delta = static_cast<uint64_t>(timestampAge);
-      uint64_t stamphead =
-          static_cast<uint64_t>(m_timestamp.get_framePosition() & UINT64_LOWER_BYTES) +
-          delta * m_sink_sampleRate / 1000000000.0;
+      uint64_t stamphead = static_cast<uint64_t>(m_timestampFramePos & UINT64_LOWER_BYTES) +
+                           delta * m_sink_sampleRate / 1000000000.0;
       // wrap around
       // e.g. 0xFFFFFFFFFFFF0123 -> 0x0000000000002478
       // because we only query each second the simple smaller comparison won't suffice
@@ -835,8 +829,13 @@ void CAESinkAUDIOTRACK::GetDelay(AEDelayStatus& status)
   // Together with the getLatency() start estimate the start-up lag is counted
   // twice, so it is only the fallback where getLatency() is unavailable.
   double startup_raw_delay = 0.0;
-  if (isRawPt && latency == -1)
-    startup_raw_delay = GetRawStartupDelay();
+  if (isRawPt && m_startPending)
+  {
+    if (latency == -1)
+      startup_raw_delay = GetRawStartupDelay();
+    else if (m_startWriteCounter != 0 && m_headPos > 0)
+      m_startPending = false;
+  }
 
   status.SetDelay(d + startup_raw_delay);
 }
@@ -1127,6 +1126,8 @@ void CAESinkAUDIOTRACK::Flush()
   m_headPos = 0;
   m_headPosOld = 0;
   m_timestampPos = 0;
+  m_timestampFramePos = 0;
+  m_timestampNanoTime = 0;
   m_timestampValid = false;
   m_stuckCounter = 0;
   m_stuckIndicator = false;
@@ -1157,6 +1158,8 @@ void CAESinkAUDIOTRACK::Drain()
   m_stuckCounter = 0;
   m_stuckIndicator = false;
   m_timestampPos = 0;
+  m_timestampFramePos = 0;
+  m_timestampNanoTime = 0;
   m_timestampValid = false;
   m_linearmovingaverage.clear();
   m_stampTimer.SetExpired();
