@@ -201,10 +201,10 @@ bool CDVDInputStreamBluray::Open()
     root = url.GetHostName();
     filename = URIUtils::GetFileName(url.GetFileName());
 
-    // Check whether disc is AACS protected (libbluray can't open an image in disc mode)
+    // Check whether disc is AACS protected
     CURL url2(root);
     CFileItem item(url2, false);
-    openDisc = !url2.IsProtocol("udf") && VIDEO::IsProtectedBlurayDisc(item);
+    openDisc = VIDEO::IsProtectedBlurayDisc(item);
 
     // A disc image is opened by libbluray as a stream
     const std::string imageRoot{KODI::VIDEO::BLURAY::GetDiscImageRoot(strPath)};
@@ -368,19 +368,14 @@ bool CDVDInputStreamBluray::Open()
   else
     CLog::Log(LOGERROR, "CDVDInputStreamBluray::Open - BluRay not detected");
 
-  // An image decrypted in place still has its AACS and BD+ files, so its streams may be clear.
-  // libbluray raises BD_EVENT_ENCRYPTED if they are scrambled after all.
-  const bool mayBeDecrypted =
-      !disc_info->aacs_handled && (openStream || URIUtils::IsProtocol(root, "udf"));
-
-  if (disc_info->aacs_detected && !disc_info->aacs_handled && !mayBeDecrypted)
+  if (disc_info->aacs_detected && !disc_info->aacs_handled)
   {
     CLog::Log(LOGERROR, "CDVDInputStreamBluray::Open - Media stream scrambled/encrypted with AACS");
     NotifyPlayer(nullptr, BD_EVENT_ENC_ERROR);
     return false;
   }
 
-  if (disc_info->bdplus_detected && !disc_info->bdplus_handled && !mayBeDecrypted)
+  if (disc_info->bdplus_detected && !disc_info->bdplus_handled)
   {
     CLog::Log(LOGERROR, "CDVDInputStreamBluray::Open - Media stream scrambled/encrypted with BD+");
     NotifyPlayer(nullptr, BD_EVENT_ENC_ERROR);

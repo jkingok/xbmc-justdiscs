@@ -21,6 +21,11 @@ drives the disc menu through JSON-RPC (TCP 127.0.0.1:9090, on by default).
 each of the disc's audio formats. `make_test_bluray.py` authors the disc on the
 first run (ffmpeg, plus mkisofs or macOS hdiutil).
 
+JustDiscs refuses an image with an `AACS` or `BDSVM` folder, as Kodi does. discd
+hides them from players. To test that, author such an image with
+`--protected aacs` or `--protected bdplus`, put it in discd's `bluray` folder,
+and pass its address in discd with `--url`.
+
 Without `--app` it drives a player already running on this computer, such as a
 Linux build. That player needs "Blu-ray playback mode" set to "Show Blu-ray
 menu", which is the default on tvOS and iOS only.

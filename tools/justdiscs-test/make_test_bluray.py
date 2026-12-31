@@ -4,8 +4,7 @@
 The menu has three buttons (Play / Chapter 2 / Title 2). Title 1 is 30 s with
 3 chapters, 4 audio formats (AC-3, LPCM, TrueHD, DTS) and a PGS subtitle;
 title 2 is 20 s with 1 chapter. Both return to the menu when they end. The
-video is H.264. The disc looks AACS protected but its streams are clear, like an
-image that was decrypted in place. No commercial content is involved.
+video is H.264. No commercial content is involved.
 
 ffmpeg makes the streams. The menu (an IGS stream) and the disc's navigation
 files (index, MovieObject, playlists, clip information) are written here, as
@@ -14,10 +13,14 @@ no free authoring tool writes HDMV menus.
 With --bdj the menu is a Java one instead (MenuXlet.java), compiled against
 libbluray's libbluray-j2se-<version>.jar.
 
+With --protected the disc has an AACS folder, or AACS and BDSVM, and clear
+streams, like an image that was decrypted in place. Kodi refuses that file;
+discd serves it without those folders.
+
 Needs ffmpeg with libx264, and mkisofs/genisoimage or macOS's hdiutil. --bdj
 also needs a JDK that can compile for Java 8.
 
-Usage: make_test_bluray.py [--bdj LIBBLURAY_JAR] [DiscRevival-BD-Test.iso]
+Usage: make_test_bluray.py [--bdj LIBBLURAY_JAR] [--protected {aacs,bdplus}] [DiscRevival-BD-Test.iso]
 """
 import argparse
 import os
@@ -393,6 +396,7 @@ def make_iso(root, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--protected", choices=["aacs", "bdplus"])
     ap.add_argument("--bdj", metavar="LIBBLURAY_JAR")
     ap.add_argument("--features", action="store_true", help="with --bdj: check BD-J features instead of a menu")
     ap.add_argument("iso", nargs="?", default="DiscRevival-BD-Test.iso")
@@ -432,8 +436,10 @@ def main():
         for i, (clip, *_) in enumerate(clips):
             write(root, f"BDMV/STREAM/{i:05}.m2ts", b"".join(clip.packets))
         os.makedirs(os.path.join(root, "CERTIFICATE"))
-        # Left behind on a disc image that was decrypted in place
-        write(root, "AACS/Unit_Key_RO.inf", bytes(2048))
+        if a.protected:
+            write(root, "AACS/Unit_Key_RO.inf", bytes(2048))
+        if a.protected == "bdplus":
+            write(root, "BDSVM/00000.svm", bytes(2048))
 
         make_iso(root, out)
     print(out)
