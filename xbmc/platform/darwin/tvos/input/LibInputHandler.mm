@@ -59,6 +59,15 @@
   }
 }
 
+- (BOOL)isButtonMapped:(int)buttonId
+{
+  int actionID;
+  std::string actionName;
+  return CServiceBroker::GetInputManager().TranslateCustomControllerString(
+      CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindowOrDialog(), "SiriRemote",
+      buttonId, actionID, actionName);
+}
+
 - (instancetype)init
 {
   self = [super init];

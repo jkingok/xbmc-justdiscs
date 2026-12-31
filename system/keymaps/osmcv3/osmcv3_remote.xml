@@ -49,8 +49,6 @@
 			<p mod="longpress">noop</p>
 			<stop>Stop</stop>
 			<x>Stop</x>
-			<volume_down>VolumeDown</volume_down>
-			<volume_up>VolumeUp</volume_up>
 			<f1>VoiceRecognizer</f1> <!-- Mic Button -->
 			<browser_search>RunScript(script.globalsearch)</browser_search> <!-- OSMC Button -->
 			<f2>Notification(OSMC $LOCALIZE[790],$LOCALIZE[13050],5000,DefaultIconerror.png)</f2> <!-- OSMC Remote Control, Running low on battery -->
