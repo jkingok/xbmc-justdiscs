@@ -52,7 +52,7 @@ Without it, the script makes a new key, and you have to uninstall JustDiscs befo
 installs, which deletes its settings. The passwords are Android's usual `android`. For another
 kind of key, set `KODI_ANDROID_STORE_PASSWORD`, `KODI_ANDROID_KEY_ALIAS` and `KODI_ANDROID_KEY_PASSWORD`.
 
-Times, sizes and what was tested are [below](#what-was-tested).
+Times and what was tested are [below](#what-was-tested).
 
 ## Apple TV, iPhone and iPad
 
@@ -188,3 +188,15 @@ when Kodi makes one, and not 22 ("Piers").
 | The disk fills up | `tools/depends/target/*/*-target-*` can go, if you then use `--app-only` |
 
 Don't run `git add -A` after a build without looking at `git status`.
+
+## What was tested
+
+1 January 2027, with these scripts unless it says otherwise:
+
+| | From nothing | Result |
+|---|---|---|
+| JustDiscs, Android 32-bit | yes, in a cloud container with 4 cores: 29 minutes | the same files and signing key as the package before it. This one wasn't started |
+| JustDiscs, Apple TV | no: on top of an earlier build, Xcode 27.2, macOS 27.2 | builds, and makes the package. `sign.sh` was tried without a real certificate |
+| JustDiscs, iPhone and iPad | with the same commands by hand on 30 December: 20 minutes, 8 cores | works in the simulator |
+| `--team` and `--project` | no | not tried |
+| Kodi on Apple devices | no | not tried with these scripts. They refuse it with Xcode 27 |
