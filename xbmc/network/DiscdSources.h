@@ -10,6 +10,8 @@
 
 #include "threads/Thread.h"
 
+#include <string>
+
 /*!
  * \brief Shows what each discd on the local network shares as video and music sources
  *
@@ -23,6 +25,11 @@ public:
 
   void Start();
   void Stop();
+
+  /*!
+   * \brief Whether a discd can be asked which video on YouTube the song in this file has
+   */
+  static bool KnowsVideoOf(const std::string& file);
 
 private:
   void Process() override;
