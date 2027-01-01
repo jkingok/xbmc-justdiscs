@@ -26824,7 +26824,7 @@ msgstr ""
 
 #: xbmc/network/DiscdContextMenus.cpp
 msgctxt "#49011"
-msgid "No music video is known for this song"
+msgid "No music video is known"
 msgstr ""
 
 #: xbmc/network/DiscdContextMenus.cpp
