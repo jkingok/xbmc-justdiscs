@@ -1728,7 +1728,9 @@ bool CDVDInputStreamBluray::IsInMenu()
 
   // since there is no way to tell in a BD-J blu-ray when a popup menu actually is visible,
   // we have to assume that the blu-ray is in menu/navigation mode when there is a visible overlay
-  // on screen
+  // on screen. libbluray reports a BD-J menu as open for as long as its overlay exists.
+  if (m_title && m_title->bdj)
+    return m_hasOverlay;
   if(m_menu || m_hasOverlay)
     return true;
   return false;
