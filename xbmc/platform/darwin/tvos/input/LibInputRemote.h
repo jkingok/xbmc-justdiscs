@@ -13,6 +13,7 @@
 {
   NSTimer* m_pressAutoRepeatTimer;
   NSTimer* m_siriRemoteIdleTimer;
+  int m_waitingKeyId; // sent on release, unless the key is held
 }
 
 @property(nonatomic) bool siriRemoteIdleState;

@@ -72,8 +72,6 @@ protected:
 
   void SetHardwareVolume(float hardwareVolume);
   void TogglePassthrough();
-  //! Steps or sets the volume as \p action asks, unless a bitstream is playing without volume control
-  void ChangeVolume(const CAction& action);
 
   void VolumeChanged();
 

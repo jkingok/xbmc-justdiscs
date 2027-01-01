@@ -66,7 +66,7 @@ CBaseEvent::CBaseEvent(const std::string& identifier, const CVariant& label, con
 
 uint64_t CBaseEvent::GetInternalTimestamp()
 {
-  return std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()).time_since_epoch().count();
+  return std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::system_clock::now()).time_since_epoch().count();
 }
 
 std::string CBaseEvent::GetLabel() const

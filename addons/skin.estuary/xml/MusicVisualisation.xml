@@ -37,6 +37,40 @@
 			<include>ColoredBackgroundImages</include>
 		</control>
 		<control type="group">
+			<visible>!Visualisation.Enabled + !Player.ShowInfo + !Window.IsActive(musicosd) + !MusicPlayer.Content(livetv)</visible>
+			<animation effect="fade" time="400">VisibleChange</animation>
+			<control type="image">
+				<centerleft>50%</centerleft>
+				<top>130</top>
+				<width>640</width>
+				<height>640</height>
+				<fadetime>400</fadetime>
+				<aspectratio>keep</aspectratio>
+				<texture background="true" fallback="DefaultAlbumCover.png">$INFO[Player.Art(thumb)]</texture>
+			</control>
+			<control type="label">
+				<left>160</left>
+				<right>160</right>
+				<top>810</top>
+				<height>60</height>
+				<align>center</align>
+				<font>font45</font>
+				<label>$INFO[Player.Title]</label>
+				<shadowcolor>black</shadowcolor>
+			</control>
+			<control type="label">
+				<left>160</left>
+				<right>160</right>
+				<top>870</top>
+				<height>50</height>
+				<align>center</align>
+				<font>font37</font>
+				<textcolor>grey</textcolor>
+				<label>$INFO[MusicPlayer.Artist]</label>
+				<shadowcolor>black</shadowcolor>
+			</control>
+		</control>
+		<control type="group">
 			<visible>[Player.ShowInfo | Window.IsActive(musicosd)] + !MusicPlayer.Content(livetv)</visible>
 			<height>460</height>
 			<include>OpenClose_Left</include>

@@ -12,8 +12,11 @@
 #include "MediaSource.h"
 #include "ServiceBroker.h"
 #include "URL.h"
+#include "XBDateTime.h"
 #include "addons/AddonManager.h"
 #include "addons/Scraper.h"
+#include "events/EventLog.h"
+#include "events/NotificationEvent.h"
 #include "filesystem/CurlFile.h"
 #include "filesystem/Directory.h"
 #include "guilib/GUIComponent.h"
@@ -68,6 +71,31 @@ struct Shares
   Sources music;
 };
 
+// A line of discd's log, listed at the time discd wrote it
+class CDiscdLogEvent : public CNotificationEvent
+{
+public:
+  CDiscdLogEvent(const std::string& name, const std::string& message, int64_t milliseconds)
+    : CNotificationEvent(name, message, "DefaultDVDFull.png", EventLevel::Basic),
+      m_milliseconds(milliseconds)
+  {
+  }
+
+  CDateTime GetDateTime() const override
+  {
+    return CDateTime::FromUTCDateTime(static_cast<time_t>(m_milliseconds / 1000));
+  }
+
+  void ToSortable(SortItem& sortable, Field field) const override
+  {
+    if (field == Field::DATE)
+      sortable[Field::DATE] = StringUtils::Format("{:020}", m_milliseconds * 1000);
+  }
+
+private:
+  int64_t m_milliseconds;
+};
+
 // Folders of music videos, and when what's in them last changed
 struct MusicVideos
 {
@@ -80,6 +108,7 @@ struct Update
   KODI::MESSAGING::ThreadMessageCallback message;
   std::map<MediaSection, Sources> found;
   std::vector<Drive> drives;
+  std::vector<EventPtr> log;
 };
 
 std::string GetStatus(const CVariant& drive)
@@ -206,6 +235,24 @@ void AddDrives(const CVariant& status, std::vector<Drive>& drives)
   }
 }
 
+// discd sends its latest lines each time, so take those written after the last one seen
+void AddLog(const std::string& name,
+            const CVariant& status,
+            int64_t& seen,
+            std::vector<EventPtr>& log)
+{
+  int64_t newest{seen};
+  for (auto it = status["log"].begin_array(); it != status["log"].end_array(); ++it)
+  {
+    const int64_t at{(*it)["at"].asInteger()};
+    if (at <= seen)
+      continue;
+    log.emplace_back(std::make_shared<CDiscdLogEvent>(name, (*it)["message"].asString(), at));
+    newest = std::max(newest, at);
+  }
+  seen = newest;
+}
+
 void ShowDrives(const std::vector<Drive>& drives)
 {
   CGUIComponent* gui{CServiceBroker::GetGUI()};
@@ -251,6 +298,12 @@ void Apply(void* userptr)
   static std::map<MediaSection, Sources> added;
 
   ShowDrives(update->drives);
+
+  if (CEventLog* eventLog{CServiceBroker::GetEventLog()})
+  {
+    for (const EventPtr& event : update->log)
+      eventLog->Add(event);
+  }
 
   auto& settings{CMediaSourceSettings::GetInstance()};
   bool changed{false};
@@ -321,6 +374,7 @@ void CDiscdSources::Process()
 
   Sources known;
   std::map<std::string, Shares> shares; // by the discd's path
+  std::map<std::string, int64_t> logged; // when its last known log line was written
   std::map<std::string, int64_t> scanned; // when its music videos had changed
   while (!m_bStop)
   {
@@ -339,6 +393,7 @@ void CDiscdSources::Process()
     known = found;
 
     std::vector<Drive> drives;
+    std::vector<EventPtr> log;
     std::set<std::string> paths; // a discd can announce itself under several names
     Sources videos;
     Sources music;
@@ -351,6 +406,7 @@ void CDiscdSources::Process()
       if (GetDiscdStatus(path, status))
       {
         AddDrives(status, drives);
+        AddLog(name, status, logged[path], log);
         shares[path] = GetShares(name, path, status);
 
         const MusicVideos musicVideos{GetMusicVideos(path, status)};
@@ -367,7 +423,8 @@ void CDiscdSources::Process()
     auto* update{new Update{
         {},
         {{MediaSection::VIDEO, std::move(videos)}, {MediaSection::MUSIC, std::move(music)}},
-        std::move(drives)}};
+        std::move(drives),
+        std::move(log)}};
     update->message = {&Apply, update};
     CServiceBroker::GetAppMessenger()->PostMsg(TMSG_CALLBACK, -1, -1,
                                                static_cast<void*>(&update->message));

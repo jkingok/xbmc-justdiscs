@@ -59,6 +59,7 @@
       <!-- Siri remote pan right                    --> <button id="26">Right</button>
       <!-- Apple TV remote iPhone/iPad channel up   --> <button id="27">ChannelUp</button>
       <!-- Apple TV remote iPhone/iPad channel down --> <button id="28">ChannelDown</button>
+      <!-- Where 29 (hold up) or 30 (hold down) is mapped, up or down is sent on release -->
     </customcontroller>
   </global>
   <Home>
@@ -68,20 +69,28 @@
   </Home>
   <FullscreenVideo>
     <customcontroller name="SiriRemote">
-      <button id="1">VolumeUp</button>
-      <button id="2">VolumeDown</button>
+      <button id="1">ChapterOrSceneOrBigStepForward</button>
+      <button id="2">ChapterOrSceneOrBigStepBack</button>
       <button id="3">StepBack</button>
       <button id="4">StepForward</button>
       <button id="5">OSD</button>
       <button id="6">Back</button>
-      <button id="7">OSD</button>
+      <button id="7">PlayPause</button>
       <button id="8">noop</button>
       <button id="9">noop</button>
       <button id="10">noop</button>
       <button id="11">noop</button>
       <button id="21">AudioNextLanguage</button>
+      <button id="29">AudioNextLanguage</button>
+      <button id="30">NextSubtitle</button>
     </customcontroller>
   </FullscreenVideo>
+  <FullscreenMusicVideo>
+    <customcontroller name="SiriRemote">
+      <button id="1">AudioNextLanguage</button>
+      <button id="2">SkipNext</button>
+    </customcontroller>
+  </FullscreenMusicVideo>
   <FullscreenLiveTV>
     <customcontroller name="SiriRemote">
       <button id="3">ChannelDown</button>
@@ -100,13 +109,15 @@
   </FullscreenRadio>
   <Visualisation>
     <customcontroller name="SiriRemote">
-      <button id="1">VolumeUp</button>
-      <button id="2">VolumeDown</button>
-      <button id="3">SkipPrevious</button>
-      <button id="4">SkipNext</button>
-      <button id="5">Pause</button>
+      <button id="1">SkipPrevious</button>
+      <button id="2">SkipNext</button>
+      <button id="3">StepBack</button>
+      <button id="4">StepForward</button>
+      <button id="5">OSD</button>
       <button id="6">Fullscreen</button>
-      <button id="7">OSD</button>
+      <button id="7">PlayPause</button>
+      <button id="29">noop</button>
+      <button id="30">SkipNext</button>
     </customcontroller>
   </Visualisation>
   <SlideShow>
