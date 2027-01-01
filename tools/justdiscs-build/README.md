@@ -199,6 +199,7 @@ Don't run `git add -A` after a build without looking at `git status`.
 | | From nothing | Result |
 |---|---|---|
 | JustDiscs, Android 32-bit | yes, in a cloud container with 4 cores: 27 minutes | the same files and signing key as the package before it. This one wasn't started |
+| Kodi, Android 64-bit | yes, the same way, but it was interrupted once and carried on | makes a signed package. It was not started |
 | JustDiscs, Apple TV | no: with the libraries of an earlier build, Xcode 27.2, macOS 27.2 | builds, and makes the package, also with `--bluray`. `sign.sh` was tried without a real certificate |
 | JustDiscs, iPhone and iPad | with the same commands by hand on 30 December: 20 minutes, 8 cores | works in the simulator |
 | `--team` and `--project` | no | not tried |
