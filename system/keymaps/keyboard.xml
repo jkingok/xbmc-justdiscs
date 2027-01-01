@@ -638,6 +638,10 @@
   </VideoOSD>
   <VideoMenu>
     <keyboard>
+      <backspace>Stop</backspace>
+      <backspace mod="longpress">Stop</backspace>
+      <browser_back>Stop</browser_back>
+      <browser_back mod="longpress">Stop</browser_back>
       <opensquarebracket>BigStepForward</opensquarebracket>
       <closesquarebracket>BigStepBack</closesquarebracket>
       <m>OSD</m>

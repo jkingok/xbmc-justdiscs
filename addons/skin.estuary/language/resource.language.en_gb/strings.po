@@ -1183,11 +1183,6 @@ msgid "Show the controls"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31731"
-msgid "One menu up"
-msgstr ""
-
-#: /xml/Includes_Help.xml
 msgctxt "#31732"
 msgid "Previous song"
 msgstr ""

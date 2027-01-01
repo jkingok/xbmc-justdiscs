@@ -151,7 +151,7 @@
   <VideoMenu>
     <customcontroller name="SiriRemote">
       <button id="5">Select</button>
-      <button id="6">Back</button>
+      <button id="6">Stop</button>
       <button id="7">OSD</button>
     </customcontroller>
   </VideoMenu>
