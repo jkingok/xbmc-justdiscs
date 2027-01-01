@@ -522,8 +522,8 @@
       <r>Rewind</r>
       <period>SkipNext</period>
       <comma>SkipPrevious</comma>
-      <pageup>IncreaseRating</pageup>
-      <pagedown>DecreaseRating</pagedown>
+      <pageup>SkipNext</pageup>
+      <pagedown>SkipPrevious</pagedown>
       <backspace>Fullscreen</backspace>
       <backspace mod="longpress">Stop</backspace>
       <browser_back>Fullscreen</browser_back>

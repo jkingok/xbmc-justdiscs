@@ -56,8 +56,8 @@
       <!-- Siri remote pan down                     --> <button id="24">Down</button>
       <!-- Siri remote pan left                     --> <button id="25">Left</button>
       <!-- Siri remote pan right                    --> <button id="26">Right</button>
-      <!-- Apple TV remote iPhone/iPad channel up   --> <button id="27">ChannelUp</button>
-      <!-- Apple TV remote iPhone/iPad channel down --> <button id="28">ChannelDown</button>
+      <!-- Apple TV remote iPhone/iPad channel up   --> <button id="27">PageUp</button>
+      <!-- Apple TV remote iPhone/iPad channel down --> <button id="28">PageDown</button>
       <!-- Where 29 (hold up) or 30 (hold down) is mapped, up or down is sent on release -->
     </customcontroller>
   </global>
@@ -80,6 +80,8 @@
       <button id="10">noop</button>
       <button id="11">noop</button>
       <button id="21">AudioNextLanguage</button>
+      <button id="27">SkipNext</button>
+      <button id="28">SkipPrevious</button>
       <button id="29">AudioNextLanguage</button>
       <button id="30">NextSubtitle</button>
     </customcontroller>
@@ -98,12 +100,16 @@
       <button id="9">noop</button>
       <button id="10">noop</button>
       <button id="11">noop</button>
+      <button id="27">ChannelUp</button>
+      <button id="28">ChannelDown</button>
     </customcontroller>
   </FullscreenLiveTV>
   <FullscreenRadio>
     <customcontroller name="SiriRemote">
       <button id="3">ChannelDown</button>
       <button id="4">ChannelUp</button>
+      <button id="27">ChannelUp</button>
+      <button id="28">ChannelDown</button>
     </customcontroller>
   </FullscreenRadio>
   <Visualisation>
@@ -115,6 +121,8 @@
       <button id="5">OSD</button>
       <button id="6">Fullscreen</button>
       <button id="7">PlayPause</button>
+      <button id="27">SkipNext</button>
+      <button id="28">SkipPrevious</button>
       <button id="29">noop</button>
       <button id="30">SkipNext</button>
     </customcontroller>

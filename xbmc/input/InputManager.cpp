@@ -69,7 +69,7 @@ const char* GetRemoteButton(const CKey& key)
   if (!key.FromKeyboard())
     return nullptr;
 
-  switch (key.GetButtonCode() & 0xFF)
+  switch (key.GetButtonCode() & KEY_VKEY_MASK)
   {
     case XBMCVK_UP:
       return "up";
@@ -89,6 +89,22 @@ const char* GetRemoteButton(const CKey& key)
       return "back";
     case XBMCVK_MEDIA_PLAY_PAUSE:
       return "playpause";
+    case XBMCVK_MEDIA_STOP:
+      return "stop";
+    case XBMCVK_MEDIA_NEXT_TRACK:
+      return "next";
+    case XBMCVK_MEDIA_PREV_TRACK:
+      return "previous";
+    case XBMCVK_MEDIA_FASTFORWARD:
+      return "forward";
+    case XBMCVK_MEDIA_REWIND:
+      return "rewind";
+    case XBMCVK_PAGEUP:
+    case XBMCVK_CHANNEL_UP:
+      return "channelup";
+    case XBMCVK_PAGEDOWN:
+    case XBMCVK_CHANNEL_DOWN:
+      return "channeldown";
     default:
       return nullptr;
   }

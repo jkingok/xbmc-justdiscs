@@ -16,9 +16,14 @@
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 
+#include <set>
+
 namespace
 {
 constexpr unsigned int DISPLAY_TIME_MS = 1500;
+
+const std::set<std::string, std::less<>> NAVIGATION_BUTTONS = {
+    "up", "down", "left", "right", "centre", "back", "channelup", "channeldown"};
 }
 
 CGUIDialogRemotePress::CGUIDialogRemotePress()
@@ -53,7 +58,7 @@ void CGUIDialogRemotePress::Show(const std::string& button,
 
   // Lists, controls and disc menus show a press by themselves
   const int window = CWindowTranslator::GetVirtualWindow(windowManager.GetActiveWindowOrDialog());
-  if (button != "playpause" && window != WINDOW_FULLSCREEN_VIDEO &&
+  if (NAVIGATION_BUTTONS.contains(button) && window != WINDOW_FULLSCREEN_VIDEO &&
       window != WINDOW_FULLSCREEN_MUSICVIDEO && window != WINDOW_VISUALISATION)
     return;
 

@@ -25,7 +25,7 @@ public:
 
   /*!
    * \brief Show a press. Can be called from any thread.
-   * \param button up, down, left, right, centre, back or playpause
+   * \param button a name known to the skin variable RemotePressButtonVar
    * \param press hold, twice, or empty for a short press
    * \param action the keymap action, or empty while the button has only gone down
    */

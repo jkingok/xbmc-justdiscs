@@ -235,7 +235,6 @@ int GetButtonId(UIPressType type)
       [[UILongPressGestureRecognizer alloc] initWithTarget:self
                                                     action:@selector(longPlayPausePressed:)];
   longPlayPauseRecognizer.allowedPressTypes = playPauseTypes;
-  longPlayPauseRecognizer.minimumPressDuration = HOLD_DELAY_S;
   longPlayPauseRecognizer.delegate = self;
   [g_xbmcController.glView addGestureRecognizer:longPlayPauseRecognizer];
 
@@ -244,7 +243,6 @@ int GetButtonId(UIPressType type)
       [[UILongPressGestureRecognizer alloc] initWithTarget:self
                                                     action:@selector(SiriLongSelectHandler:)];
   longSelectRecognizer.allowedPressTypes = selectTypes;
-  longSelectRecognizer.minimumPressDuration = HOLD_DELAY_S;
   longSelectRecognizer.delegate = self;
   [g_xbmcController.glView addGestureRecognizer:longSelectRecognizer];
 

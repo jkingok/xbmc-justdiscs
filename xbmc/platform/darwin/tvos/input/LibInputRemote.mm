@@ -48,6 +48,7 @@ int GetHoldKeyId(int keyId)
 // Default Timer values (seconds)
 NSTimeInterval REPEATED_KEYPRESS_DELAY_S = 0.50;
 NSTimeInterval REPEATED_KEYPRESS_PAUSE_S = 0.05;
+NSTimeInterval HOLD_DELAY_S = 0.50;
 
 // The system may report a play/pause press once more after the button was released (seconds)
 NSTimeInterval PLAYPAUSE_AFTER_HOLD_S = 1.0;
@@ -178,9 +179,7 @@ NSTimeInterval PLAYPAUSE_AFTER_HOLD_S = 1.0;
     [g_xbmcController.inputHandler sendButtonPressed:keyId];
 
   NSNumber* number = @(keyId);
-  auto fireDate = [NSDate dateWithTimeIntervalSinceNow:m_waitingKeyId != 0
-                                                         ? HOLD_DELAY_S
-                                                         : REPEATED_KEYPRESS_DELAY_S];
+  auto fireDate = [NSDate dateWithTimeIntervalSinceNow:REPEATED_KEYPRESS_DELAY_S];
 
   // schedule repeated timer which starts after REPEATED_KEYPRESS_DELAY_S
   // and fires every REPEATED_KEYPRESS_PAUSE_S
