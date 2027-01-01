@@ -78,11 +78,12 @@ constexpr int MAX_BUFFER_AGE = 10;
 } // namespace
 
 // Dialog includes
+#include "dialogs/GUIDialogMediaSource.h"
+#include "dialogs/GUIDialogRemotePress.h"
+#include "dialogs/GUIDialogTextViewer.h"
 #include "music/dialogs/GUIDialogMusicOSD.h"
 #include "music/dialogs/GUIDialogVisualisationPresetList.h"
-#include "dialogs/GUIDialogTextViewer.h"
 #include "network/GUIDialogNetworkSetup.h"
-#include "dialogs/GUIDialogMediaSource.h"
 #if defined(HAS_GL) || defined(HAS_DX)
 #include "video/dialogs/GUIDialogCMSSettings.h"
 #endif
@@ -246,6 +247,7 @@ void CGUIWindowManager::CreateWindows()
   Add(new CGUIDialogKeyboardGeneric);
   Add(new CGUIDialogKeyboardTouch);
   Add(new CGUIDialogVolumeBar);
+  Add(new CGUIDialogRemotePress);
   Add(new CGUIDialogSeekBar);
   Add(new CGUIDialogSubMenu);
   Add(new CGUIDialogContextMenu);
@@ -519,6 +521,7 @@ bool CGUIWindowManager::DestroyWindows()
     Remove(WINDOW_DIALOG_KAI_TOAST);
     Remove(WINDOW_DIALOG_SEEK_BAR);
     Remove(WINDOW_DIALOG_VOLUME_BAR);
+    Remove(WINDOW_DIALOG_REMOTE_PRESS);
 
     DestroyWindow(WINDOW_EVENT_LOG);
 

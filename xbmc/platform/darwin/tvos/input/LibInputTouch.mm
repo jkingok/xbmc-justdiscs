@@ -27,6 +27,32 @@
 
 @class XBMCController;
 
+namespace
+{
+int GetButtonId(UIPressType type)
+{
+  switch (type)
+  {
+    case UIPressTypeUpArrow:
+      return 1;
+    case UIPressTypeDownArrow:
+      return 2;
+    case UIPressTypeLeftArrow:
+      return 3;
+    case UIPressTypeRightArrow:
+      return 4;
+    case UIPressTypeSelect:
+      return 5;
+    case UIPressTypeMenu:
+      return 6;
+    case UIPressTypePlayPause:
+      return 12;
+    default:
+      return 0;
+  }
+}
+} // unnamed namespace
+
 @implementation TVOSLibInputTouch
 
 #pragma mark - gesture methods
@@ -93,6 +119,12 @@
 
     default:
       handled = NO;
+  }
+
+  if (handled)
+  {
+    if (const int buttonId = GetButtonId(press.type); buttonId != 0)
+      [g_xbmcController.inputHandler showPress:buttonId action:""];
   }
 
   return handled;
@@ -313,9 +345,11 @@
   switch (sender.state)
   {
     case UIGestureRecognizerStateBegan:
-      CLog::Log(LOGDEBUG, "Input: Siri remote play/pause long press (id: 20)");
-      [g_xbmcController.inputHandler sendButtonPressed:20];
-      [g_xbmcController.inputHandler.inputRemote startSiriRemoteIdleTimer];
+      [g_xbmcController.inputHandler.inputRemote playPauseHeld];
+      break;
+    case UIGestureRecognizerStateEnded:
+    case UIGestureRecognizerStateCancelled:
+      [g_xbmcController.inputHandler.inputRemote playPauseReleased];
       break;
     default:
       break;

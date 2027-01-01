@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<window>
+	<zorder>4</zorder>
+	<controls>
+		<control type="group">
+			<animation effect="fade" start="0" end="100" time="100">WindowOpen</animation>
+			<animation effect="fade" start="100" end="0" time="200">WindowClose</animation>
+			<centerleft>50%</centerleft>
+			<top>120</top>
+			<width>900</width>
+			<height>70</height>
+			<control type="image">
+				<width>900</width>
+				<height>70</height>
+				<texture colordiffuse="C0000000">colors/white.png</texture>
+			</control>
+			<control type="grouplist">
+				<width>900</width>
+				<height>70</height>
+				<align>center</align>
+				<orientation>horizontal</orientation>
+				<itemgap>20</itemgap>
+				<control type="label">
+					<width>auto</width>
+					<height>70</height>
+					<aligny>center</aligny>
+					<font>font13</font>
+					<textcolor>white</textcolor>
+					<label>$VAR[RemotePressButtonVar]</label>
+				</control>
+				<control type="label">
+					<width>auto</width>
+					<height>70</height>
+					<aligny>center</aligny>
+					<font>font13</font>
+					<textcolor>button_focus</textcolor>
+					<label>$LOCALIZE[31711]</label>
+					<visible>String.IsEqual(Window(remotepress).Property(press),hold)</visible>
+				</control>
+				<control type="label">
+					<width>auto</width>
+					<height>70</height>
+					<aligny>center</aligny>
+					<font>font13</font>
+					<textcolor>button_focus</textcolor>
+					<label>$LOCALIZE[31728]</label>
+					<visible>String.IsEqual(Window(remotepress).Property(press),twice)</visible>
+				</control>
+				<control type="label">
+					<width>auto</width>
+					<height>70</height>
+					<aligny>center</aligny>
+					<font>font13</font>
+					<textcolor>grey</textcolor>
+					<label>$VAR[RemotePressActionVar]</label>
+					<visible>!String.IsEmpty(Window(remotepress).Property(action))</visible>
+				</control>
+			</control>
+		</control>
+	</controls>
+</window>

@@ -26815,3 +26815,15 @@ msgstr ""
 msgctxt "#49009"
 msgid "DiscRevival server (discd)"
 msgstr ""
+
+#. Setting: name each remote button on screen when it's pressed
+#: system/settings/settings.xml
+msgctxt "#49010"
+msgid "Show remote presses"
+msgstr ""
+
+#. Description of setting #49010
+#: system/settings/settings.xml
+msgctxt "#49011"
+msgid "While something plays, shows for a moment which button was pressed and what it did."
+msgstr ""

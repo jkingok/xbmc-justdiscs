@@ -11,6 +11,7 @@
 #include "ServiceBroker.h"
 #include "application/ApplicationComponents.h"
 #include "application/ApplicationPowerHandling.h"
+#include "dialogs/GUIDialogRemotePress.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
 #include "input/InputManager.h"
@@ -20,6 +21,9 @@
 #import "platform/darwin/tvos/input/LibInputRemote.h"
 #import "platform/darwin/tvos/input/LibInputSettings.h"
 #import "platform/darwin/tvos/input/LibInputTouch.h"
+
+#include <map>
+#include <utility>
 
 @implementation TVOSLibInputHandler
 
@@ -50,6 +54,7 @@
     // in case we wokeup the screensaver or screen - eat that action...
     if (appPower->WakeUpScreenSaverAndDPMS())
       return;
+    [self showPress:buttonId action:actionName];
     CServiceBroker::GetInputManager().QueueAction(CAction(actionID, 1.0f, 0.0f, actionName));
   }
   else
@@ -57,6 +62,26 @@
     CLog::Log(LOGDEBUG, "ERROR mapping customcontroller action. CustomController: {} {}",
               "SiriRemote", buttonId);
   }
+}
+
+- (void)showPress:(int)buttonId action:(const std::string&)action
+{
+  static const std::map<int, std::pair<const char*, const char*>> buttons = {
+      {1, {"up", ""}},
+      {2, {"down", ""}},
+      {3, {"left", ""}},
+      {4, {"right", ""}},
+      {5, {"centre", ""}},
+      {6, {"back", ""}},
+      {7, {"centre", "hold"}},
+      {12, {"playpause", ""}},
+      {20, {"playpause", "hold"}},
+      {21, {"playpause", "twice"}},
+      {29, {"up", "hold"}},
+      {30, {"down", "hold"}},
+  };
+  if (const auto it = buttons.find(buttonId); it != buttons.end())
+    CGUIDialogRemotePress::Show(it->second.first, it->second.second, action);
 }
 
 - (BOOL)isButtonMapped:(int)buttonId

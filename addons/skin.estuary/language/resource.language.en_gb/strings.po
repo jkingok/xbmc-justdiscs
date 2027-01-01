@@ -1226,3 +1226,33 @@ msgstr ""
 msgctxt "#31739"
 msgid "To the home screen"
 msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31740"
+msgid "Left"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31741"
+msgid "Right"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31742"
+msgid "Jump back"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31743"
+msgid "Jump ahead"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31744"
+msgid "Next chapter"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31745"
+msgid "Previous chapter"
+msgstr ""

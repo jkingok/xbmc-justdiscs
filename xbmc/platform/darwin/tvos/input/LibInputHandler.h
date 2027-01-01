@@ -6,6 +6,8 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include <string>
+
 #import <Foundation/Foundation.h>
 
 @class TVOSLibInputRemote;
@@ -19,6 +21,7 @@
 @property(nonatomic, strong) TVOSLibInputTouch* inputTouch;
 
 - (void)sendButtonPressed:(int)buttonId;
+- (void)showPress:(int)buttonId action:(const std::string&)action;
 - (BOOL)isButtonMapped:(int)buttonId;
 - (instancetype)init;
 

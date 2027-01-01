@@ -989,4 +989,30 @@
 		<value condition="Window.IsActive(visualisation) + !String.IsEmpty(MusicPlayer.BMP)">$INFO[MusicPlayer.BMP]</value>
 		<value condition="!String.IsEmpty(ListItem.BMP)">$INFO[ListItem.BMP]</value>
 	</variable>
+	<variable name="RemotePressButtonVar">
+		<value condition="String.IsEqual(Window(remotepress).Property(button),up)">$LOCALIZE[31722]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(button),down)">$LOCALIZE[31724]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(button),left)">$LOCALIZE[31740]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(button),right)">$LOCALIZE[31741]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(button),centre)">$LOCALIZE[31709]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(button),back)">$LOCALIZE[31713]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(button),playpause)">$LOCALIZE[31715]</value>
+	</variable>
+	<variable name="RemotePressActionVar">
+		<value condition="String.IsEqual(Window(remotepress).Property(action),Stop)">$LOCALIZE[31717]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),PlayPause)">$LOCALIZE[31716]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),AudioNextLanguage) + VideoPlayer.Content(musicvideos)">$LOCALIZE[31734]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),AudioNextLanguage)">$LOCALIZE[31723]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),NextSubtitle) + VideoPlayer.Content(musicvideos)">$LOCALIZE[31735]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),NextSubtitle)">$LOCALIZE[31725]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),SkipNext)">$LOCALIZE[31733]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),SkipPrevious)">$LOCALIZE[31732]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),StepBack)">$LOCALIZE[31742]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),StepForward)">$LOCALIZE[31743]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),ChapterOrSceneOrBigStepForward)">$LOCALIZE[31744]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),ChapterOrSceneOrBigStepBack)">$LOCALIZE[31745]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),OSD)">$LOCALIZE[31730]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),Back)">$LOCALIZE[31738]</value>
+		<value condition="String.IsEqual(Window(remotepress).Property(action),Fullscreen)">$LOCALIZE[31738]</value>
+	</variable>
 </includes>
