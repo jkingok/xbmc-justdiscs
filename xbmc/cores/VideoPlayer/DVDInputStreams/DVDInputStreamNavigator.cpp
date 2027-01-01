@@ -33,6 +33,7 @@
 #include "platform/darwin/osx/CocoaInterface.h"
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -615,7 +616,8 @@ int CDVDInputStreamNavigator::ProcessBlock(uint8_t* dest_buffer, int* read)
         }
 
         /* if we have any buttons or are not in vts domain we assume we are in menu */
-        bool menu = pci->hli.hl_gi.hli_ss || (0 == m_dll.dvdnav_is_domain_vts(m_dvdnav));
+        bool menu = (pci->hli.hl_gi.hli_ss && !HasOnlyHiddenButtons(*pci)) ||
+                    (0 == m_dll.dvdnav_is_domain_vts(m_dvdnav));
         if (menu != m_bInMenu)
         {
           m_bInMenu = menu;
@@ -788,6 +790,24 @@ void CDVDInputStreamNavigator::CheckButtons()
       }
     }
   }
+}
+
+bool CDVDInputStreamNavigator::HasOnlyHiddenButtons(const pci_t& pci) const
+{
+  // short titles may be menus that draw their buttons into the video
+  constexpr int MIN_FILM_TIME_MS = 5 * 60 * 1000;
+  if (m_iTotalTime < MIN_FILM_TIME_MS)
+    return false;
+
+  return std::ranges::none_of(pci.hli.btnit,
+                              [&pci](const btni_t& button)
+                              {
+                                if (button.btn_coln == 0)
+                                  return false;
+                                // the low 16 bits hold the contrast of the four highlight colours
+                                return (pci.hli.btn_colit.btn_coli[button.btn_coln - 1][0] &
+                                        0xffff) != 0;
+                              });
 }
 
 int CDVDInputStreamNavigator::GetTotalButtons()

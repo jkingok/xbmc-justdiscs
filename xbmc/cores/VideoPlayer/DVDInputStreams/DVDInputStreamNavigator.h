@@ -143,6 +143,7 @@ public:
   std::string GetDVDSerialString();
 
   void CheckButtons();
+  bool HasOnlyHiddenButtons(const pci_t& pci) const;
 
   VideoStreamInfo GetVideoStreamInfo();
 

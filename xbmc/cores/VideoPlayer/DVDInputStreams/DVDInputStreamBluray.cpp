@@ -1021,6 +1021,20 @@ static uint32_t build_rgba(const BD_PG_PALETTE_ENTRY &e)
        | static_cast<uint32_t>(clamp(b)) << PIXEL_BSHIFT;
 }
 
+static bool IsVisible(const CDVDOverlayImage& overlay)
+{
+  if (!overlay.palette.empty())
+    return std::ranges::any_of(overlay.pixels, [&overlay](uint8_t index)
+                               { return (overlay.palette[index] >> PIXEL_ASHIFT) != 0; });
+
+  for (size_t i = PIXEL_ASHIFT / 8; i < overlay.pixels.size(); i += 4)
+  {
+    if (overlay.pixels[i] != 0)
+      return true;
+  }
+  return false;
+}
+
 void CDVDInputStreamBluray::OverlayClose()
 {
 #if(BD_OVERLAY_INTERFACE_VERSION >= 2)
@@ -1100,7 +1114,10 @@ void CDVDInputStreamBluray::OverlayFlush(int64_t pts)
   }
 
   NotifyPlayer(static_cast<void*>(&group), BD_EVENT_MENU_OVERLAY);
-  m_hasOverlay = true;
+  // discs may keep an empty or fully transparent overlay open while the film plays
+  m_hasOverlay =
+      std::ranges::any_of(group->m_overlays, [](const auto& overlay)
+                          { return IsVisible(static_cast<CDVDOverlayImage&>(*overlay)); });
 #endif
 }
 
@@ -1710,8 +1727,8 @@ bool CDVDInputStreamBluray::IsInMenu()
     return false;
 
   // since there is no way to tell in a BD-J blu-ray when a popup menu actually is visible,
-  // we have to assume that the blu-ray is in menu/navigation mode when there is an overlay
-  // on screen, even if it might be invisible (which is impossible to detect)
+  // we have to assume that the blu-ray is in menu/navigation mode when there is a visible overlay
+  // on screen
   if(m_menu || m_hasOverlay)
     return true;
   return false;
