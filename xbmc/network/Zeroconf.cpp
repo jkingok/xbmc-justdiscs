@@ -138,15 +138,23 @@ void CZeroconf::Stop()
   m_started = false;
 }
 
-void CZeroconf::SetSuspended(bool suspended)
+void CZeroconf::SetAppActive(bool active)
 {
+  if (!active)
+  {
+    const auto settingsComponent = CServiceBroker::GetSettingsComponent();
+    if (!settingsComponent || !settingsComponent->GetSettings()->GetBool(
+                                  CSettings::SETTING_SERVICES_SUSPENDZEROCONF))
+      return;
+  }
+
   std::unique_lock lock(*mp_crit_sec);
-  if (m_suspended == suspended)
+  if (m_suspended == !active)
     return;
-  m_suspended = suspended;
+  m_suspended = !active;
   if (!m_started)
     return;
-  if (suspended)
+  if (m_suspended)
     doStop();
   else
     CServiceBroker::GetJobManager()->AddJob(new CPublish(m_service_map), nullptr);

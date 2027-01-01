@@ -66,9 +66,9 @@ public:
   // a call to Start() will republish them
   void Stop();
 
-  // withdraws all services from the network until it's called with false, whatever is
-  // started or published in the meantime
-  void SetSuspended(bool suspended);
+  // tells if the app is on screen. All services are withdrawn from the network while it isn't,
+  // whatever is started or published in the meantime, unless a setting turns that off
+  void SetAppActive(bool active);
 
   // class methods
   // access to singleton; singleton gets created on call if not existent

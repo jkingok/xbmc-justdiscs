@@ -116,6 +116,9 @@ void CZeroconfAndroid::doStop()
     for (const auto& it : m_services)
     {
       m_manager.unregisterService(it.second.registrationListener);
+      // Android refuses this for a service that it failed to register
+      if (xbmc_jnienv()->ExceptionCheck())
+        xbmc_jnienv()->ExceptionClear();
       CLog::Log(LOGDEBUG, "CZeroconfAndroid: Removed service {}", it.first);
     }
     m_services.clear();

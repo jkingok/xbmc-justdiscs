@@ -112,13 +112,6 @@
           <default>true</default>
         </setting>
       </group>
-      <group id="3">
-        <setting id="services.suspendzeroconf" type="boolean" label="49010" help="49011">
-          <level>1</level>
-          <default>true</default>
-          <control type="toggle" />
-        </setting>
-      </group>
     </category>
   </section>
   <section id="system">
