@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <functional>
 #include <string>
 
 class CDarwinEmbedUtils
@@ -19,5 +20,11 @@ public:
 #if !defined(TVOS_TOPSHELF)
   // AppStore requires all dylibs to be in .app/Frameworks in framework format
   static std::string GetSharedLibraryPath(const std::string& sharedLibraryPath);
+
+  /*!
+   * \brief Open a link in the app that it's for
+   * \param onFailure called on the main thread if there's no such app
+   */
+  static void OpenURL(const std::string& url, std::function<void()> onFailure);
 #endif
 };

@@ -17,6 +17,9 @@
 #include <mutex>
 
 #import <Foundation/Foundation.h>
+#if !defined(TVOS_TOPSHELF)
+#import <UIKit/UIKit.h>
+#endif
 
 const char* CDarwinEmbedUtils::GetAppRootFolder(void)
 {
@@ -69,5 +72,18 @@ std::string CDarwinEmbedUtils::GetSharedLibraryPath(const std::string& sharedLib
   CLog::Log(LOGDEBUG, "requested path for {} -> {}", sharedLibraryPath, frameworkBinary);
 #endif
   return frameworkBinary;
+}
+
+void CDarwinEmbedUtils::OpenURL(const std::string& url, std::function<void()> onFailure)
+{
+  NSURL* const nsUrl = [NSURL URLWithString:@(url.c_str())];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [UIApplication.sharedApplication openURL:nsUrl
+                                     options:@{}
+                           completionHandler:^(BOOL success) {
+                             if (!success)
+                               onFailure();
+                           }];
+  });
 }
 #endif

@@ -26815,3 +26815,19 @@ msgstr ""
 msgctxt "#49009"
 msgid "DiscRevival server (discd)"
 msgstr ""
+
+#. Menu item of a song from discd. It opens the song's music video in the YouTube app
+#: xbmc/network/DiscdContextMenus.cpp
+msgctxt "#49010"
+msgid "Play the real video"
+msgstr ""
+
+#: xbmc/network/DiscdContextMenus.cpp
+msgctxt "#49011"
+msgid "No music video is known for this song"
+msgstr ""
+
+#: xbmc/network/DiscdContextMenus.cpp
+msgctxt "#49012"
+msgid "The YouTube app didn't open"
+msgstr ""
