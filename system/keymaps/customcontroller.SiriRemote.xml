@@ -73,7 +73,7 @@
       <button id="3">StepBack</button>
       <button id="4">StepForward</button>
       <button id="5">OSD</button>
-      <button id="6">Back</button>
+      <button id="6">Stop</button>
       <button id="7">PlayPause</button>
       <button id="8">noop</button>
       <button id="9">noop</button>
@@ -96,6 +96,7 @@
     <customcontroller name="SiriRemote">
       <button id="3">ChannelDown</button>
       <button id="4">ChannelUp</button>
+      <button id="6">Back</button>
       <button id="8">noop</button>
       <button id="9">noop</button>
       <button id="10">noop</button>

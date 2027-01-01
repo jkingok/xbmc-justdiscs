@@ -392,9 +392,9 @@
       <r>Rewind</r>
       <period>StepForward</period>
       <comma>StepBack</comma>
-      <backspace>Fullscreen</backspace>
+      <backspace>Stop</backspace>
       <backspace mod="longpress">Stop</backspace>
-      <browser_back>Fullscreen</browser_back>
+      <browser_back>Stop</browser_back>
       <browser_back mod="longpress">Stop</browser_back>
       <quote>Seek(-7)</quote> <!-- Replaces smallstepback -->
       <opensquarebracket>BigStepForward</opensquarebracket>
@@ -760,6 +760,8 @@
   </NumericInput>
   <FullscreenLiveTV>
     <keyboard>
+      <backspace>Fullscreen</backspace>
+      <browser_back>Fullscreen</browser_back>
       <left>StepBack</left>
       <right>StepForward</right>
       <up>Up</up>
