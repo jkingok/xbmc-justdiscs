@@ -40,6 +40,7 @@
 #include "input/mouse/MouseStat.h"
 #include "interfaces/AnnouncementManager.h"
 #include "messaging/ApplicationMessenger.h"
+#include "network/Zeroconf.h"
 #include "platform/xbmc.h"
 #include "powermanagement/PowerManager.h"
 #include "settings/AdvancedSettings.h"
@@ -344,6 +345,8 @@ void CXBMCApp::onResume()
   if (messenger)
     messenger->PostMsg(TMSG_RESUMEAPP);
 
+  CZeroconf::GetInstance()->SetAppActive(true);
+
   m_headsetPlugged = isHeadsetPlugged();
 
   // Clear the applications cache. We could have installed/deinstalled apps
@@ -407,6 +410,8 @@ void CXBMCApp::onPause()
 
   KeepScreenOn(false);
   m_hasReqVisible = false;
+
+  CZeroconf::GetInstance()->SetAppActive(false);
 }
 
 void CXBMCApp::onStop()

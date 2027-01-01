@@ -94,7 +94,7 @@ private:
 void ShowProblem(uint32_t message)
 {
   const auto& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
-  CGUIDialogKaiToast::QueueNotification(CGUIDialogKaiToast::Info, strings.Get(49010),
+  CGUIDialogKaiToast::QueueNotification(CGUIDialogKaiToast::Info, strings.Get(49012),
                                         strings.Get(message));
 }
 
@@ -113,9 +113,9 @@ void OpenYouTube([[maybe_unused]] const std::string& id)
   if (isOpen)
     CServiceBroker::GetAppMessenger()->PostMsg(TMSG_MEDIA_PAUSE_IF_PLAYING);
   else
-    ShowProblem(49012);
+    ShowProblem(49014);
 #elif defined(TARGET_DARWIN_EMBEDDED)
-  CDarwinEmbedUtils::OpenURL("youtube://www.youtube.com/watch?v=" + id, [] { ShowProblem(49012); });
+  CDarwinEmbedUtils::OpenURL("youtube://www.youtube.com/watch?v=" + id, [] { ShowProblem(49014); });
 #endif
 }
 } // namespace
@@ -132,7 +132,7 @@ bool CPlayRealVideo::Execute(const std::shared_ptr<CFileItem>& item) const
     return true;
 
   if (request.GetId().empty())
-    ShowProblem(49011);
+    ShowProblem(49013);
   else
     OpenYouTube(request.GetId());
   return true;

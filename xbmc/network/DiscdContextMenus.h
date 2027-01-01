@@ -20,7 +20,7 @@ namespace CONTEXTMENU
  */
 struct CPlayRealVideo : CStaticContextMenuAction
 {
-  CPlayRealVideo() : CStaticContextMenuAction(49010) {} // Play the real video
+  CPlayRealVideo() : CStaticContextMenuAction(49012) {} // Play the real video
   bool IsVisible(const CFileItem& item) const override;
   bool Execute(const std::shared_ptr<CFileItem>& item) const override;
 };

@@ -2555,6 +2555,20 @@
           <control type="spinner" format="integer" />
         </setting>
       </group>
+      <group id="3">
+        <requirement>
+          <or>
+            <condition>HAVE_ANDROID</condition>
+            <condition>HAVE_IOS</condition>
+            <condition>HAVE_TVOS</condition>
+          </or>
+        </requirement>
+        <setting id="services.suspendzeroconf" type="boolean" label="49010" help="49011">
+          <level>1</level>
+          <default>true</default>
+          <control type="toggle" />
+        </setting>
+      </group>
     </category>
     <category id="upnp" label="20187" help="36322">
       <requirement>HAS_UPNP</requirement>
