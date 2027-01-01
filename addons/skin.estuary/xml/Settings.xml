@@ -41,14 +41,10 @@
 				<include>SettingsPanel</include>
 				<content>
 					<item>
-						<label>$LOCALIZE[10003]</label>
-						<onclick>ActivateWindow(filemanager)</onclick>
-						<icon>icons/settings/filemanager.png</icon>
-					</item>
-					<item>
-						<label>$LOCALIZE[24001]</label>
-						<onclick>ActivateWindow(addonbrowser)</onclick>
-						<icon>icons/settings/addons.png</icon>
+						<label>$LOCALIZE[31700]</label>
+						<onclick>ActivateWindow(1111)</onclick>
+						<icon>icons/settings/help.png</icon>
+						<visible>!System.Platform.IOS</visible>
 					</item>
 					<item>
 						<label>$LOCALIZE[138]</label>
@@ -91,11 +87,6 @@
 						<label>$LOCALIZE[14206]</label>
 						<onclick>ActivateWindow(InterfaceSettings)</onclick>
 						<icon>icons/settings/interface.png</icon>
-					</item>
-					<item>
-						<label>$LOCALIZE[13200]</label>
-						<onclick>ActivateWindow(Profiles)</onclick>
-						<icon>icons/settings/profiles.png</icon>
 					</item>
 					<item>
 						<label>$LOCALIZE[13000]</label>

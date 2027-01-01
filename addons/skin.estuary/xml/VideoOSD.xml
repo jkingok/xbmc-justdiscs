@@ -210,6 +210,14 @@
 						<onclick>SetProperty(settingsdialog_header,$LOCALIZE[36501],home)</onclick>
 						<onclick>ActivateWindow(1101)</onclick>
 					</control>
+					<control type="radiobutton" id="70056">
+						<include content="OSDButton">
+							<param name="texture" value="osd/fullscreen/buttons/help.png"/>
+						</include>
+						<onclick>Dialog.Close(VideoOSD)</onclick>
+						<onclick>ActivateWindow(1111)</onclick>
+						<visible>!System.Platform.IOS</visible>
+					</control>
 					<control type="radiobutton" id="70048">
 						<include content="OSDButton">
 							<param name="texture" value="osd/fullscreen/buttons/settings.png"/>

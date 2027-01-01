@@ -64,25 +64,11 @@
 						<onclick>ActivateWindow(musicplaylist)</onclick>
 						<visible>Integer.IsGreater(Playlist.Length(music),0)</visible>
 					</control>
-					<control type="button" id="621">
-						<include>MediaMenuItemsCommon</include>
-						<label>$LOCALIZE[21452]</label>
-						<onclick>ActivateWindow(addonbrowser,addons://more/audio/,return)</onclick>
-						<visible>Container.Content(addons)</visible>
-					</control>
 					<control type="button" id="624">
 						<include>MediaMenuItemsCommon</include>
 						<label>$LOCALIZE[10140]</label>
 						<onclick>Addon.OpenSettings($INFO[Container.PluginName])</onclick>
 						<visible>!String.IsEmpty(Container.PluginName)</visible>
-					</control>
-					<control type="button" id="622">
-						<include>MediaMenuItemsCommon</include>
-						<label>$LOCALIZE[31117]</label>
-						<onclick condition="System.AddonIsEnabled(plugin.library.node.editor)">ActivateWindow(programs,plugin://plugin.library.node.editor/?ltype=music,return)</onclick>
-						<onclick condition="System.HasAddon(plugin.library.node.editor) + !System.AddonIsEnabled(plugin.library.node.editor)">EnableAddon(plugin.library.node.editor)</onclick>
-						<onclick condition="!System.HasAddon(plugin.library.node.editor)">InstallAddon(plugin.library.node.editor)</onclick>
-						<visible>String.IsEmpty(Container.FolderPath) + String.IsEmpty(Container.PluginName)</visible>
 					</control>
 					<include>MediaMenuNowPlaying</include>
 				</control>

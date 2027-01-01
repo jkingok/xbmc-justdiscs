@@ -12,7 +12,6 @@
 #include "addons/Skin.h"
 #include "application/ApplicationComponents.h"
 #include "application/ApplicationPlayer.h"
-#include "application/ApplicationVolumeHandling.h"
 #include "cores/AudioEngine/Utils/AEUtil.h"
 #include "cores/IPlayer.h"
 #include "guilib/GUIComponent.h"
@@ -37,8 +36,6 @@
 #include <utility>
 #include <vector>
 
-#define SETTING_AUDIO_VOLUME                   "audio.volume"
-#define SETTING_AUDIO_VOLUME_AMPLIFICATION     "audio.volumeamplification"
 #define SETTING_AUDIO_CENTERMIXLEVEL           "audio.centermixlevel"
 #define SETTING_AUDIO_DELAY                    "audio.delay"
 #define SETTING_AUDIO_STREAM                   "audio.stream"
@@ -53,13 +50,7 @@ CGUIDialogAudioSettings::~CGUIDialogAudioSettings() = default;
 
 void CGUIDialogAudioSettings::FrameMove()
 {
-  // update the volume setting if necessary
   const auto& components = CServiceBroker::GetAppComponents();
-  const auto appVolume = components.GetComponent<CApplicationVolumeHandling>();
-  float newVolume = appVolume->GetVolumeRatio();
-  if (newVolume != m_volume)
-    GetSettingsManager()->SetNumber(SETTING_AUDIO_VOLUME, static_cast<double>(newVolume));
-
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
   if (appPlayer->HasPlayer())
   {
@@ -94,13 +85,6 @@ std::string CGUIDialogAudioSettings::FormatDecibel(float value)
       CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(14054), value);
 }
 
-std::string CGUIDialogAudioSettings::FormatPercentAsDecibel(float value)
-{
-  return StringUtils::Format(
-      CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(14054),
-      CAEUtil::PercentToGain(value));
-}
-
 void CGUIDialogAudioSettings::OnSettingChanged(const std::shared_ptr<const CSetting>& setting)
 {
   if (setting == NULL)
@@ -112,18 +96,7 @@ void CGUIDialogAudioSettings::OnSettingChanged(const std::shared_ptr<const CSett
   const auto appPlayer = components.GetComponent<CApplicationPlayer>();
 
   const std::string &settingId = setting->GetId();
-  if (settingId == SETTING_AUDIO_VOLUME)
-  {
-    m_volume = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
-    const auto appVolume = components.GetComponent<CApplicationVolumeHandling>();
-    appVolume->SetVolume(m_volume, false); // false - value is not in percent
-  }
-  else if (settingId == SETTING_AUDIO_VOLUME_AMPLIFICATION)
-  {
-    float value = static_cast<float>(std::static_pointer_cast<const CSettingNumber>(setting)->GetValue());
-    appPlayer->SetDynamicRangeCompression((long)(value * 100));
-  }
-  else if (settingId == SETTING_AUDIO_CENTERMIXLEVEL)
+  if (settingId == SETTING_AUDIO_CENTERMIXLEVEL)
   {
     CVideoSettings vs = appPlayer->GetVideoSettings();
     vs.m_CenterMixLevel = std::static_pointer_cast<const CSettingInt>(setting)->GetValue();
@@ -221,38 +194,7 @@ void CGUIDialogAudioSettings::InitializeSettings()
     appPlayer->GetAudioCapabilities(m_audioCaps);
   }
 
-  // register IsPlayingPassthrough condition
-  GetSettingsManager()->AddDynamicCondition("IsPlayingPassthrough", IsPlayingPassthrough);
-
-  CSettingDependency dependencyAudioOutputPassthroughDisabled(SettingDependencyType::Enable, GetSettingsManager());
-  dependencyAudioOutputPassthroughDisabled.Or()
-      ->Add(std::make_shared<CSettingDependencyCondition>(SETTING_AUDIO_PASSTHROUGH, "false",
-                                                          SettingDependencyOperator::Equals, false,
-                                                          GetSettingsManager()))
-      ->Add(std::make_shared<CSettingDependencyCondition>("IsPlayingPassthrough", "", "", true,
-                                                          GetSettingsManager()));
-  SettingDependencies depsAudioOutputPassthroughDisabled;
-  depsAudioOutputPassthroughDisabled.push_back(dependencyAudioOutputPassthroughDisabled);
-
   // audio settings
-  // audio volume setting
-  const auto appVolume = components.GetComponent<CApplicationVolumeHandling>();
-  m_volume = appVolume->GetVolumeRatio();
-  std::shared_ptr<CSettingNumber> settingAudioVolume =
-      AddSlider(groupAudio, SETTING_AUDIO_VOLUME, 13376, SettingLevel::Basic, m_volume, 14054,
-                CApplicationVolumeHandling::VOLUME_MINIMUM,
-                CApplicationVolumeHandling::VOLUME_MAXIMUM / 100.0f,
-                CApplicationVolumeHandling::VOLUME_MAXIMUM);
-  settingAudioVolume->SetDependencies(depsAudioOutputPassthroughDisabled);
-  std::static_pointer_cast<CSettingControlSlider>(settingAudioVolume->GetControl())->SetFormatter(SettingFormatterPercentAsDecibel);
-
-  // audio volume amplification setting
-  if (SupportsAudioFeature(IPlayerAudioCaps::VOLUME_AMP))
-  {
-    std::shared_ptr<CSettingNumber> settingAudioVolumeAmplification = AddSlider(groupAudio, SETTING_AUDIO_VOLUME_AMPLIFICATION, 660, SettingLevel::Basic, videoSettings.m_VolumeAmplification, 14054, VOLUME_DRC_MINIMUM * 0.01f, (VOLUME_DRC_MAXIMUM - VOLUME_DRC_MINIMUM) / 6000.0f, VOLUME_DRC_MAXIMUM * 0.01f);
-    settingAudioVolumeAmplification->SetDependencies(depsAudioOutputPassthroughDisabled);
-  }
-
   // downmix: center mix level
   {
     AddSlider(groupAudio, SETTING_AUDIO_CENTERMIXLEVEL, 39112, SettingLevel::Basic,
@@ -311,15 +253,6 @@ void CGUIDialogAudioSettings::AddAudioStreams(const std::shared_ptr<CSettingGrou
     m_audioStream = 0;
 
   AddList(group, settingId, 460, SettingLevel::Basic, m_audioStream, AudioStreamsOptionFiller, 460);
-}
-
-bool CGUIDialogAudioSettings::IsPlayingPassthrough(const std::string& condition,
-                                                   const std::string& value,
-                                                   const SettingConstPtr& setting)
-{
-  const auto& components = CServiceBroker::GetAppComponents();
-  const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-  return appPlayer->IsPassthrough();
 }
 
 namespace
@@ -413,24 +346,6 @@ std::string CGUIDialogAudioSettings::SettingFormatterDelay(
 
   return StringUtils::Format(
       CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(22005), fValue);
-}
-
-std::string CGUIDialogAudioSettings::SettingFormatterPercentAsDecibel(
-    const std::shared_ptr<const CSettingControlSlider>& control,
-    const CVariant& value,
-    const CVariant& minimum,
-    const CVariant& step,
-    const CVariant& maximum)
-{
-  if (control == NULL || !value.isDouble())
-    return "";
-
-  std::string formatString = control->GetFormatString();
-  if (control->GetFormatLabel() > -1)
-    formatString =
-        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(control->GetFormatLabel());
-
-  return StringUtils::Format(formatString, CAEUtil::PercentToGain(value.asFloat()));
 }
 
 std::string CGUIDialogAudioSettings::FormatFlags(StreamFlags flags)

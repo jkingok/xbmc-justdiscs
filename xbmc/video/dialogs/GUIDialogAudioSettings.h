@@ -30,7 +30,6 @@ public:
 
   static std::string FormatDelay(float value, float interval);
   static std::string FormatDecibel(float value);
-  static std::string FormatPercentAsDecibel(float value);
 
 protected:
   // implementations of ISettingCallback
@@ -49,10 +48,6 @@ protected:
 
   void AddAudioStreams(const std::shared_ptr<CSettingGroup>& group, const std::string& settingId);
 
-  static bool IsPlayingPassthrough(const std::string& condition,
-                                   const std::string& value,
-                                   const std::shared_ptr<const CSetting>& setting);
-
   static void AudioStreamsOptionFiller(const std::shared_ptr<const CSetting>& setting,
                                        std::vector<IntegerSettingOption>& list,
                                        int& current);
@@ -63,14 +58,7 @@ protected:
       const CVariant& minimum,
       const CVariant& step,
       const CVariant& maximum);
-  static std::string SettingFormatterPercentAsDecibel(
-      const std::shared_ptr<const CSettingControlSlider>& control,
-      const CVariant& value,
-      const CVariant& minimum,
-      const CVariant& step,
-      const CVariant& maximum);
 
-  float m_volume;
   int m_audioStream;
   bool m_passthrough = false;
 

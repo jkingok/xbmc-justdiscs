@@ -14,10 +14,12 @@
 #include "application/ApplicationComponents.h"
 #include "application/ApplicationPlayer.h"
 #include "guilib/WindowIDs.h"
+#include "media/MediaType.h"
 #include "pvr/PVRManager.h"
 #include "pvr/guilib/PVRGUIActionsChannels.h"
 #include "utils/StringUtils.h"
 #include "utils/log.h"
+#include "video/VideoInfoTag.h"
 
 #include <algorithm>
 #include <cstring>
@@ -147,6 +149,9 @@ const CWindowTranslator::WindowMapByName CWindowTranslator::WindowMappingByName 
     // PVR radio direct channel number input
     {"fullscreenradioinput", WINDOW_FULLSCREEN_RADIO_INPUT},
 
+    // Virtual window for fullscreen music videos, uses WINDOW_FULLSCREEN_VIDEO as fallback
+    {"fullscreenmusicvideo", WINDOW_FULLSCREEN_MUSICVIDEO},
+
     {"fullscreengame", WINDOW_FULLSCREEN_GAME},
     {"visualisation", WINDOW_VISUALISATION},
     {"slideshow", WINDOW_SLIDESHOW},
@@ -199,6 +204,7 @@ static const std::vector<FallbackWindowMapping> FallbackWindows = {
     {WINDOW_FULLSCREEN_LIVETV, WINDOW_FULLSCREEN_VIDEO},
     {WINDOW_FULLSCREEN_LIVETV_INPUT, WINDOW_FULLSCREEN_LIVETV},
     {WINDOW_FULLSCREEN_LIVETV_PREVIEW, WINDOW_FULLSCREEN_LIVETV},
+    {WINDOW_FULLSCREEN_MUSICVIDEO, WINDOW_FULLSCREEN_VIDEO},
     {WINDOW_FULLSCREEN_RADIO, WINDOW_VISUALISATION},
     {WINDOW_FULLSCREEN_RADIO_INPUT, WINDOW_FULLSCREEN_RADIO},
     {WINDOW_FULLSCREEN_RADIO_PREVIEW, WINDOW_FULLSCREEN_RADIO},
@@ -334,6 +340,10 @@ int CWindowTranslator::GetVirtualWindow(int windowId)
       // special casing for numeric seek
       else if (appPlayer->GetSeekHandler().HasTimeCode())
         return WINDOW_VIDEO_TIME_SEEK;
+      else if (g_application.CurrentFileItem().HasVideoInfoTag() &&
+               g_application.CurrentFileItem().GetVideoInfoTag()->m_type ==
+                   KODI::MEDIA::NameOf(KODI::MEDIA::TYPE::MUSIC_VIDEO))
+        return WINDOW_FULLSCREEN_MUSICVIDEO;
     }
   }
   else if (windowId == WINDOW_VISUALISATION)
