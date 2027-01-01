@@ -65,6 +65,7 @@
 #include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/Bookmark.h"
+#include "video/VideoDbContentType.h"
 #include "video/VideoInfoTag.h"
 #include "windowing/GraphicContext.h"
 #include "windowing/WinSystem.h"
@@ -116,6 +117,15 @@ bool IsBlurayPlaylist(const std::string& path)
 {
   return (URIUtils::IsBlurayPath(path) && !URIUtils::IsBlurayMenuPath(path)) ||
          URIUtils::HasExtension(path, ".mpls");
+}
+
+// The audio stream that was last chosen in a music video. The next ones start with it, so that
+// karaoke stays with or without the vocals.
+constexpr const char* SETTING_MUSICVIDEO_AUDIOSTREAM{"videoplayer.musicvideoaudiostream"};
+
+bool IsMusicVideo(const CFileItem& item)
+{
+  return item.GetVideoContentType() == VideoDbContentType::MUSICVIDEOS;
 }
 } // unnamed namespace
 
@@ -1144,7 +1154,15 @@ void CVideoPlayer::OpenDefaultStreams(bool reset)
   valid = false;
   if (!m_playerOptions.videoOnly)
   {
-    PredicateAudioFilter af(m_processInfo->GetVideoSettings().m_AudioStream, m_playerOptions.preferStereo);
+    int audioStream{m_processInfo->GetVideoSettings().m_AudioStream};
+    if (IsMusicVideo(m_item))
+    {
+      const int chosen{CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
+          SETTING_MUSICVIDEO_AUDIOSTREAM)};
+      if (chosen >= 0 && chosen < m_SelectionStreams.CountType(StreamType::AUDIO))
+        audioStream = chosen;
+    }
+    PredicateAudioFilter af(audioStream, m_playerOptions.preferStereo);
     for (const auto& stream : m_SelectionStreams.Get(StreamType::AUDIO, af))
     {
       if(OpenStream(m_CurrentAudio, stream.demuxerId, stream.id, stream.source, reset))
@@ -7026,6 +7044,12 @@ void CVideoPlayer::SetAudioStream(int iStream)
 {
   m_messenger.Put(std::make_shared<CDVDMsgPlayerSetAudioStream>(iStream));
   m_processInfo->GetVideoSettingsLocked().SetAudioStream(iStream);
+  if (IsMusicVideo(m_item))
+  {
+    const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
+    settings->SetInt(SETTING_MUSICVIDEO_AUDIOSTREAM, iStream);
+    settings->Save();
+  }
   SynchronizeDemuxer();
   NotifyAudioUpdate();
 }

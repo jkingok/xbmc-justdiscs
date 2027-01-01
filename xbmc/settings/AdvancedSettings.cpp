@@ -448,7 +448,7 @@ void CAdvancedSettings::Initialize()
   m_remoteDelay = 3;
   m_bScanIRServer = false;
 
-  m_playlistAsFolders = true;
+  m_playlistAsFolders = false;
   m_detectAsUdf = false;
 
   m_fanartRes = 1080;

@@ -21,6 +21,10 @@
             <hidevalue>false</hidevalue>
           </control>
         </setting>
+        <setting id="videoplayer.musicvideoaudiostream" type="integer" label="" help="">
+          <level>4</level>
+          <default>-1</default> <!-- none was chosen -->
+        </setting>
         <setting id="videoplayer.seeksteps" type="list[integer]" label="13556" help="37042">
           <level>1</level>
           <default>-600,-300,-180,-60,-30,-10,10,30,60,180,300,600</default>
