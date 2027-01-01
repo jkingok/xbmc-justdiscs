@@ -15,6 +15,7 @@
 #include "input/WindowTranslator.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
+#include "utils/Variant.h"
 
 #include <set>
 
