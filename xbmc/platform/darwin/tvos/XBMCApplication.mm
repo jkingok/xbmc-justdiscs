@@ -8,7 +8,10 @@
 
 #import "platform/darwin/tvos/XBMCApplication.h"
 
+#include "ServiceBroker.h"
 #include "network/Zeroconf.h"
+#include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 
 #import "platform/darwin/NSLogDebugHelpers.h"
 #import "platform/darwin/tvos/PreflightHandler.h"
@@ -135,7 +138,10 @@
 {
   // The screensaver or another tvOS overlay covers Kodi, maybe until the device sleeps.
   // A service that's still announced then lets other devices wake it, and the TV with it.
-  CZeroconf::GetInstance()->SetSuspended(true);
+  const auto settingsComponent = CServiceBroker::GetSettingsComponent();
+  if (settingsComponent && settingsComponent->GetSettings()->GetBool(
+                               CSettings::SETTING_SERVICES_SUSPENDZEROCONF))
+    CZeroconf::GetInstance()->SetSuspended(true);
 }
 
 - (void)sceneDidEnterBackground:(UIScene*)scene
