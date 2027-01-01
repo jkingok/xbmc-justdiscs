@@ -26815,3 +26815,15 @@ msgstr ""
 msgctxt "#49009"
 msgid "DiscRevival server (discd)"
 msgstr ""
+
+#. Android, iOS and Apple TV setting: stop announcing remote control over Zeroconf while JustDiscs isn't on screen
+#: system/settings/settings.xml
+msgctxt "#49010"
+msgid "Suspend RPC advertisements in background"
+msgstr ""
+
+#. Description of setting with label #49010 "Suspend RPC advertisements in background"
+#: system/settings/settings.xml
+msgctxt "#49011"
+msgid "Stop announcing remote control on the network while the screensaver, the lock screen, a system menu or another app is on screen, so that other devices don't wake this one or play to it. If disabled, it's announced for as long as the system lets the app run."
+msgstr ""
