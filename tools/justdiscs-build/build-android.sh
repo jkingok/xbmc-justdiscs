@@ -13,6 +13,7 @@ Usage: $(basename "$0") [options]
   --keystore FILE       signing key [~/.android/debug.keystore, made if it's missing]
   --maven-mirror        take Gradle's downloads from Google's copy of Maven Central
   --app-only            don't look at the libraries again
+  --bluray              build libbluray again, after a change to it or its patches
   --jobs N              [number of CPUs]
 USAGE
 }
@@ -24,6 +25,7 @@ SDK=${ANDROID_SDK:-$HOME/android-tools/android-sdk-linux}
 KEYSTORE=$HOME/.android/debug.keystore
 MAVEN_MIRROR=''
 APP_ONLY=''
+BLURAY=''
 JOBS=$(getconf _NPROCESSORS_ONLN)
 while [ $# -gt 0 ]; do
   case $1 in
@@ -34,6 +36,7 @@ while [ $# -gt 0 ]; do
     --keystore) KEYSTORE=$2; shift 2 ;;
     --maven-mirror) MAVEN_MIRROR=yes; shift ;;
     --app-only) APP_ONLY=yes; shift ;;
+    --bluray) BLURAY=yes; shift ;;
     --jobs) JOBS=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -84,6 +87,12 @@ elif ! grep -q "^HOST=$HOST$" Makefile.include; then
   exit 1
 fi
 PREFIX=$(awk -F= '$1 == "PREFIX" {print $2; exit}' Makefile.include)
+
+if [ -n "$BLURAY" ]; then
+  # CMake builds libbluray, unless it finds an installed one or a finished build
+  rm -rf "$PREFIX"/lib/libbluray.* "$PREFIX/lib/pkgconfig/libbluray.pc" "$PREFIX"/share/java/libbluray* \
+    "$BUILD/build/build-libbluray"
+fi
 
 make -C target/cmakebuildsys BUILD_DIR="$BUILD" CMAKE_EXTRA_ARGUMENTS="${CMAKE_EXTRA_ARGUMENTS:-}"
 # CMake only defines GUID_ANDROID in the run that builds crossguid, and not once it is installed

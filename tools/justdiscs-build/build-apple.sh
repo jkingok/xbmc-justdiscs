@@ -11,6 +11,7 @@ Usage: $(basename "$0") tvos|ios|tvos-simulator|ios-simulator [options]
   --team ID      let Xcode sign the app for this team, instead of making an unsigned package
   --project      stop once the Xcode project is there, to go on in Xcode
   --app-only     don't look at the libraries again
+  --bluray       build libbluray again, after a change to it or its patches
   --force        build even if the app won't start with this Xcode
   --jobs N       [number of CPUs]
 USAGE
@@ -27,7 +28,7 @@ esac
 TARGET=$1; shift
 HERE=$(cd "$(dirname "$0")" && pwd)
 SOURCE=$(cd "$HERE/../.." && pwd)
-WORK='' TEAM='' PROJECT_ONLY='' APP_ONLY='' FORCE=''
+WORK='' TEAM='' PROJECT_ONLY='' APP_ONLY='' BLURAY='' FORCE=''
 JOBS=$(getconf _NPROCESSORS_ONLN)
 while [ $# -gt 0 ]; do
   case $1 in
@@ -36,6 +37,7 @@ while [ $# -gt 0 ]; do
     --team) TEAM=$2; shift 2 ;;
     --project) PROJECT_ONLY=yes; shift ;;
     --app-only) APP_ONLY=yes; shift ;;
+    --bluray) BLURAY=yes; shift ;;
     --force) FORCE=yes; shift ;;
     --jobs) JOBS=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -82,6 +84,13 @@ elif ! grep -q "^TARGET_PLATFORM=$SDK" Makefile.include; then
   fail "the checkout is set up for another platform. Run this without --app-only."
 fi
 
+PREFIX=$(awk -F= '$1 == "PREFIX" {print $2; exit}' Makefile.include)
+if [ -n "$BLURAY" ]; then
+  # CMake builds libbluray, unless it finds an installed one or a finished build
+  rm -rf "$PREFIX"/lib/libbluray.* "$PREFIX/lib/pkgconfig/libbluray.pc" "$PREFIX"/share/java/libbluray* \
+    "$BUILD/build/build-libbluray"
+fi
+
 make -C target/cmakebuildsys BUILD_DIR="$BUILD" \
   CMAKE_EXTRA_ARGUMENTS="${TEAM:+-DDEVELOPMENT_TEAM=$TEAM} ${CMAKE_EXTRA_ARGUMENTS:-}"
 [ -z "$PROJECT_ONLY" ] || { echo "Done: $BUILD/kodi.xcodeproj, scheme $APP_LC"; exit 0; }
@@ -90,8 +99,9 @@ if [ -n "$TEAM" ]; then SIGNING=-allowProvisioningUpdates; else SIGNING=CODE_SIG
 xcodebuild -project "$BUILD/kodi.xcodeproj" -target "$APP_LC" -configuration Release \
   -sdk "$SDK" -jobs "$JOBS" "$SIGNING" build
 BUNDLE=$BUILD/build/Release-$SDK/$APP.app
-if [ -d "$(awk -F= '$1 == "PREFIX" {print $2; exit}' Makefile.include)/share/openjdk" ] &&
-   ! nm "$BUNDLE/$APP" 2>/dev/null | grep -q ' T _JNI_CreateJavaVM'; then
+# Not grep -q: it would stop nm early, which counts as a failure here
+if [ -d "$PREFIX/share/openjdk" ] &&
+   ! nm "$BUNDLE/$APP" 2>/dev/null | grep ' T _JNI_CreateJavaVM' >/dev/null; then
   fail "Java isn't in the app, so Java disc menus won't work. See README.md."
 fi
 

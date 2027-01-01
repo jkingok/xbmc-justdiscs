@@ -123,10 +123,14 @@ Without it, `make` looks at every library, and rebuilds those with changed recip
 | You changed | Then |
 |---|---|
 | Kodi's code, the skin, keymaps or settings | `--app-only` |
-| a patch or version in `tools/depends/target/<library>` | `make -C tools/depends/target/<library> distclean`, then without `--app-only` |
+| libbluray: its version or a patch | `--app-only --bluray` |
+| another library in `tools/depends/target/<library>` | `make -C tools/depends/target/<library> distclean`, then without `--app-only` |
 | FFmpeg's options in `JustDiscs.cmake` | `CMAKE_EXTRA_ARGUMENTS=-DENABLE_INTERNAL_FFMPEG=ON`, once |
 | curl's options there | `CMAKE_EXTRA_ARGUMENTS=-DENABLE_INTERNAL_CURL=ON`, once |
 | the branch | delete `build-…`, so that no files of the old one stay in the app |
+
+Moving the work folder, or switching the checkout to another commit and back, compiles the whole app again. Rebuilding for
+Apple TV needs about 7 GB free, even after a small change.
 
 ## What JustDiscs changes in the libraries
 
@@ -144,8 +148,9 @@ On Apple devices Java is the slow "Zero" interpreter, linked into the app, becau
 generate code. On Android it's the normal one, as `.so` files.
 
 **To update libbluray or OpenJDK,** change `LIBBLURAY-VERSION` or `OPENJDK-VERSION`, then build only that
-library until all patches apply: `make -C tools/depends/target/libbluray distclean all`. Refresh a patch that
-doesn't. libbluray's patches are also listed in `cmake/modules/FindBluray.cmake`, for builds without depends.
+library until all patches apply, and refresh those that don't: `--app-only --bluray` for libbluray, and
+`make -C tools/depends/target/openjdk distclean all` for OpenJDK. CMake builds libbluray, and not `make` in depends. So a new patch of it must be listed in
+`cmake/modules/FindBluray.cmake`, and in the library's `Makefile` too, so that both stay the same.
 `native/temurin` must be the same Java release as `target/openjdk`.
 
 ## Update Kodi
@@ -176,7 +181,8 @@ when Kodi makes one, and not 22 ("Piers").
 | Android: `fmt` fails with `GEN=Ninja` | Use the normal Makefiles |
 | Apple: a library from Homebrew, or `pcre2` for macOS, when linking | Something else is in `PATH`. The script sets it to the system's. Don't add depends' `native/bin` either |
 | Apple: `xcodebuild requires Xcode` | `xcode-select` points at the Command Line Tools. The script uses `/Applications/Xcode.app` then, or set `DEVELOPER_DIR` |
-| Apple: "Java isn't in the app" | CMake made its own libbluray without Java. Delete `build-…`, run `make -C tools/depends/target/libbluray distclean`, and build again without `--app-only` |
+| Apple: "Java isn't in the app" | libbluray was built before Java was there. Use `--app-only --bluray` |
+| Apple: `rsync … lib/python/ … No such file` in the log | Harmless: JustDiscs has no Python |
 | Apple: Java menus are slow | The libraries were built for debugging. The scripts pass `--disable-debug` |
 | "libbluray was built without its jars" | As "Java isn't in the app" |
 | The disk fills up | `tools/depends/target/*/*-target-*` can go, if you then use `--app-only` |
