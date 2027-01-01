@@ -27,6 +27,32 @@
 
 @class XBMCController;
 
+namespace
+{
+int GetButtonId(UIPressType type)
+{
+  switch (type)
+  {
+    case UIPressTypeUpArrow:
+      return 1;
+    case UIPressTypeDownArrow:
+      return 2;
+    case UIPressTypeLeftArrow:
+      return 3;
+    case UIPressTypeRightArrow:
+      return 4;
+    case UIPressTypeSelect:
+      return 5;
+    case UIPressTypeMenu:
+      return 6;
+    case UIPressTypePlayPause:
+      return 12;
+    default:
+      return 0;
+  }
+}
+} // unnamed namespace
+
 @implementation TVOSLibInputTouch
 
 #pragma mark - gesture methods
@@ -93,6 +119,12 @@
 
     default:
       handled = NO;
+  }
+
+  if (handled)
+  {
+    if (const int buttonId = GetButtonId(press.type); buttonId != 0)
+      [g_xbmcController.inputHandler showPress:buttonId action:""];
   }
 
   return handled;
@@ -220,16 +252,6 @@
   selectRecognizer.delegate = self;
   [selectRecognizer requireGestureRecognizerToFail:longSelectRecognizer];
   [g_xbmcController.glView addGestureRecognizer:selectRecognizer];
-
-  auto doubleSelectRecognizer =
-      [[UITapGestureRecognizer alloc] initWithTarget:self
-                                              action:@selector(SiriDoubleSelectHandler:)];
-  doubleSelectRecognizer.allowedPressTypes = selectTypes;
-  doubleSelectRecognizer.numberOfTapsRequired = 2;
-  doubleSelectRecognizer.delegate = self;
-  [g_xbmcController.glView.gestureRecognizers.lastObject
-      requireGestureRecognizerToFail:doubleSelectRecognizer];
-  [g_xbmcController.glView addGestureRecognizer:doubleSelectRecognizer];
 }
 
 - (void)menuPressed:(UITapGestureRecognizer*)sender
@@ -337,20 +359,6 @@
     case UIGestureRecognizerStateEnded:
       CLog::Log(LOGDEBUG, "Input: Siri remote play/pause double press (id: 21)");
       [g_xbmcController.inputHandler sendButtonPressed:21];
-      [g_xbmcController.inputHandler.inputRemote startSiriRemoteIdleTimer];
-      break;
-    default:
-      break;
-  }
-}
-
-- (void)SiriDoubleSelectHandler:(UITapGestureRecognizer*)sender
-{
-  switch (sender.state)
-  {
-    case UIGestureRecognizerStateEnded:
-      CLog::Log(LOGDEBUG, "Input: Siri remote select double press (id: 22)");
-      [g_xbmcController.inputHandler sendButtonPressed:22];
       [g_xbmcController.inputHandler.inputRemote startSiriRemoteIdleTimer];
       break;
     default:

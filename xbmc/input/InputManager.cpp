@@ -13,6 +13,7 @@
 #include "application/Application.h"
 #include "application/ApplicationComponents.h"
 #include "application/ApplicationPowerHandling.h"
+#include "dialogs/GUIDialogRemotePress.h"
 #include "guilib/GUIAudioManager.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIControl.h"
@@ -62,6 +63,52 @@ constexpr auto keyComposeactionEventMap = make_map<uint8_t, int>({
     {XBMC_KEYCOMPOSING_CANCELLED, ACTION_KEYBOARD_COMPOSING_KEY_CANCELLED},
     {XBMC_KEYCOMPOSING_FINISHED, ACTION_KEYBOARD_COMPOSING_KEY_FINISHED},
 });
+
+const char* GetRemoteButton(const CKey& key)
+{
+  if (!key.FromKeyboard())
+    return nullptr;
+
+  switch (key.GetButtonCode() & KEY_VKEY_MASK)
+  {
+    case XBMCVK_UP:
+      return "up";
+    case XBMCVK_DOWN:
+      return "down";
+    case XBMCVK_LEFT:
+      return "left";
+    case XBMCVK_RIGHT:
+      return "right";
+    case XBMCVK_RETURN:
+    case XBMCVK_NUMPADENTER:
+    case XBMCVK_OK:
+    case XBMCVK_SELECT:
+      return "centre";
+    case XBMCVK_BACK:
+    case XBMCVK_BROWSER_BACK:
+      return "back";
+    case XBMCVK_MEDIA_PLAY_PAUSE:
+      return "playpause";
+    case XBMCVK_MEDIA_STOP:
+      return "stop";
+    case XBMCVK_MEDIA_NEXT_TRACK:
+      return "next";
+    case XBMCVK_MEDIA_PREV_TRACK:
+      return "previous";
+    case XBMCVK_MEDIA_FASTFORWARD:
+      return "forward";
+    case XBMCVK_MEDIA_REWIND:
+      return "rewind";
+    case XBMCVK_PAGEUP:
+    case XBMCVK_CHANNEL_UP:
+      return "channelup";
+    case XBMCVK_PAGEDOWN:
+    case XBMCVK_CHANNEL_DOWN:
+      return "channeldown";
+    default:
+      return nullptr;
+  }
+}
 }
 
 CInputManager::CInputManager()
@@ -598,6 +645,10 @@ bool CInputManager::HandleKey(const CKey& key)
                m_Keyboard.GetKeyName(key.GetButtonCode()));
     return true;
   }
+
+  if (const char* button = GetRemoteButton(key); button && !action.GetName().empty())
+    CGUIDialogRemotePress::Show(button, (key.GetButtonCode() & CKey::MODIFIER_LONG) ? "hold" : "",
+                                action.GetName());
 
   if (iWin != WINDOW_FULLSCREEN_VIDEO && iWin != WINDOW_FULLSCREEN_GAME)
   {

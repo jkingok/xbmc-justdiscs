@@ -392,9 +392,9 @@
       <r>Rewind</r>
       <period>StepForward</period>
       <comma>StepBack</comma>
-      <backspace>Fullscreen</backspace>
+      <backspace>Stop</backspace>
       <backspace mod="longpress">Stop</backspace>
-      <browser_back>Fullscreen</browser_back>
+      <browser_back>Stop</browser_back>
       <browser_back mod="longpress">Stop</browser_back>
       <quote>Seek(-7)</quote> <!-- Replaces smallstepback -->
       <opensquarebracket>BigStepForward</opensquarebracket>
@@ -522,8 +522,8 @@
       <r>Rewind</r>
       <period>SkipNext</period>
       <comma>SkipPrevious</comma>
-      <pageup>IncreaseRating</pageup>
-      <pagedown>DecreaseRating</pagedown>
+      <pageup>SkipNext</pageup>
+      <pagedown>SkipPrevious</pagedown>
       <backspace>Fullscreen</backspace>
       <backspace mod="longpress">Stop</backspace>
       <browser_back>Fullscreen</browser_back>
@@ -638,6 +638,10 @@
   </VideoOSD>
   <VideoMenu>
     <keyboard>
+      <backspace>Stop</backspace>
+      <backspace mod="longpress">Stop</backspace>
+      <browser_back>Stop</browser_back>
+      <browser_back mod="longpress">Stop</browser_back>
       <opensquarebracket>BigStepForward</opensquarebracket>
       <closesquarebracket>BigStepBack</closesquarebracket>
       <m>OSD</m>
@@ -760,6 +764,8 @@
   </NumericInput>
   <FullscreenLiveTV>
     <keyboard>
+      <backspace>Fullscreen</backspace>
+      <browser_back>Fullscreen</browser_back>
       <left>StepBack</left>
       <right>StepForward</right>
       <up>Up</up>

@@ -4102,6 +4102,11 @@
           <default>false</default>
           <control type="toggle" />
         </setting>
+        <setting id="input.showremotepresses" type="boolean" label="49015" help="49016">
+          <level>1</level>
+          <default>true</default>
+          <control type="toggle" />
+        </setting>
       </group>
     </category>
     <category id="network" label="798" help="36379">

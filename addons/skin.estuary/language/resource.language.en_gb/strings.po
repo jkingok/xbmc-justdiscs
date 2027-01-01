@@ -1183,11 +1183,6 @@ msgid "Show the controls"
 msgstr ""
 
 #: /xml/Includes_Help.xml
-msgctxt "#31731"
-msgid "One menu up"
-msgstr ""
-
-#: /xml/Includes_Help.xml
 msgctxt "#31732"
 msgid "Previous song"
 msgstr ""
@@ -1225,4 +1220,79 @@ msgstr ""
 #: /xml/Includes_Help.xml
 msgctxt "#31739"
 msgid "To the home screen"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31740"
+msgid "Left"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31741"
+msgid "Right"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31742"
+msgid "Jump back"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31743"
+msgid "Jump ahead"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31744"
+msgid "Next chapter"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31745"
+msgid "Previous chapter"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31746"
+msgid "Play"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31747"
+msgid "Pause"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31749"
+msgid "Next"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31750"
+msgid "Previous"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31751"
+msgid "Fast forward"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31752"
+msgid "Rewind"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31753"
+msgid "Channel up"
+msgstr ""
+
+#: /xml/Variables.xml
+msgctxt "#31754"
+msgid "Channel down"
+msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31755"
+msgid "Show the controls, with Stop"
 msgstr ""

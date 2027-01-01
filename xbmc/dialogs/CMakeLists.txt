@@ -18,6 +18,7 @@ set(SOURCES GUIDialogBoxBase.cpp
             GUIDialogPlayerControls.cpp
             GUIDialogPlayerProcessInfo.cpp
             GUIDialogProgress.cpp
+            GUIDialogRemotePress.cpp
             GUIDialogSeekBar.cpp
             GUIDialogSelect.cpp
             GUIDialogSimpleMenu.cpp
@@ -50,6 +51,7 @@ set(HEADERS GUIDialogBoxBase.h
             GUIDialogPlayerControls.h
             GUIDialogPlayerProcessInfo.h
             GUIDialogProgress.h
+            GUIDialogRemotePress.h
             GUIDialogSeekBar.h
             GUIDialogSelect.h
             GUIDialogSimpleMenu.h

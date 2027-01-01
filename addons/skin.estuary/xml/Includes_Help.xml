@@ -117,13 +117,6 @@
 				<param name="button" value="$LOCALIZE[31715]" />
 				<param name="action" value="$LOCALIZE[31716]" />
 			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31717]" />
-			</include>
 		</include>
 		<include content="HelpPage">
 			<param name="page" value="dvd" />
@@ -166,26 +159,12 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31727]" />
+				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[4]" />
 				<param name="button" value="$LOCALIZE[31715]" />
 				<param name="action" value="$LOCALIZE[31716]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31728]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31723]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
 		<include content="HelpPage">
@@ -229,26 +208,12 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31727]" />
+				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[4]" />
 				<param name="button" value="$LOCALIZE[31715]" />
 				<param name="action" value="$LOCALIZE[31716]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31728]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31723]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
 		<include content="HelpPage">
@@ -273,13 +238,6 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31731]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
 				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
@@ -303,7 +261,7 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[2]" />
 				<param name="button" value="$LOCALIZE[31709]" />
-				<param name="action" value="$LOCALIZE[31730]" />
+				<param name="action" value="$LOCALIZE[31755]" />
 			</include>
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[2]" />
@@ -321,13 +279,6 @@
 				<param name="number" value="$NUMBER[4]" />
 				<param name="button" value="$LOCALIZE[31715]" />
 				<param name="action" value="$LOCALIZE[31716]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
 		<include content="HelpPage">
@@ -369,26 +320,12 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31727]" />
+				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[4]" />
 				<param name="button" value="$LOCALIZE[31715]" />
 				<param name="action" value="$LOCALIZE[31716]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31728]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31723]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[4]" />
-				<param name="button" value="$LOCALIZE[31715]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
-				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
 	</include>
@@ -469,13 +406,6 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31727]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[3]" />
-				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
 				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
@@ -520,13 +450,6 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31727]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[3]" />
-				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
 				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
@@ -552,7 +475,7 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31731]" />
+				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>
 		<include content="HelpPage">
@@ -636,13 +559,6 @@
 			<include content="HelpRow">
 				<param name="number" value="$NUMBER[3]" />
 				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="action" value="$LOCALIZE[31727]" />
-			</include>
-			<include content="HelpRow">
-				<param name="number" value="$NUMBER[3]" />
-				<param name="button" value="$LOCALIZE[31713]" />
-				<param name="press" value="$LOCALIZE[31711]" />
-				<param name="pressed" value="true" />
 				<param name="action" value="$LOCALIZE[31717]" />
 			</include>
 		</include>

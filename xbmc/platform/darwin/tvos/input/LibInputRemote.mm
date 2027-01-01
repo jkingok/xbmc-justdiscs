@@ -157,6 +157,7 @@ NSTimeInterval REPEATED_KEYPRESS_PAUSE_S = 0.05;
   switch (receivedEvent.subtype)
   {
     case UIEventSubtypeRemoteControlTogglePlayPause:
+      [g_xbmcController.inputHandler showPress:12 action:"PlayPause"];
       CServiceBroker::GetAppMessenger()->PostMsg(
           TMSG_GUI_ACTION, WINDOW_INVALID, -1,
           static_cast<void*>(new CAction(ACTION_PLAYER_PLAYPAUSE)));

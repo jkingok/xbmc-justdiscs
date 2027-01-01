@@ -82,6 +82,7 @@ const CWindowTranslator::WindowMapByName CWindowTranslator::WindowMappingByName 
     {"progressdialog", WINDOW_DIALOG_PROGRESS},
     {"virtualkeyboard", WINDOW_DIALOG_KEYBOARD},
     {"volumebar", WINDOW_DIALOG_VOLUME_BAR},
+    {"remotepress", WINDOW_DIALOG_REMOTE_PRESS},
     {"submenu", WINDOW_DIALOG_SUB_MENU},
     {"contextmenu", WINDOW_DIALOG_CONTEXT_MENU},
     {"notification", WINDOW_DIALOG_KAI_TOAST},
