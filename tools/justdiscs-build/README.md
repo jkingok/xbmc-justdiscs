@@ -1,0 +1,184 @@
+# Building JustDiscs and plain Kodi
+
+From an empty computer to an app on a device. The same scripts build both, because they
+build whatever checkout they're pointed at:
+
+| | Branch | What it is |
+|---|---|---|
+| **Kodi** | `master` | a clean copy of Kodi's own `master`. Nothing of ours is ever merged there |
+| **JustDiscs** | `justdiscs` | Kodi plus our changes. Pull requests go here |
+
+| Build on | For | Script |
+|---|---|---|
+| Ubuntu 24.04, x86-64 | Android and Android TV | `setup-android.sh` once, then `build-android.sh` |
+| Mac with Apple silicon and Xcode | Apple TV, iPhone, iPad, and their simulators | `build-apple.sh`, then `sign-apple.sh` |
+
+`discd`, the other half, is in the repository `discrevival-internal`, with its own `docs/building.md`.
+
+## Get the source
+
+```sh
+git clone -b justdiscs https://github.com/jkingok/xbmc-justdiscs
+cd xbmc-justdiscs
+git worktree add ../kodi origin/master     # only for plain Kodi, which doesn't have these scripts
+```
+
+Use folder names without spaces. Give each checkout one platform at a time: the libraries are
+compiled inside `tools/depends`, and switching platform configures it again.
+
+Everything else goes to `~/kodi-builds/<name of the checkout>`: `depends` has the libraries, `build-…`
+the app's build folder, and the finished package is beside them. Downloads are shared in
+`~/kodi-builds/tarballs`. `--work DIR` and `TARBALLS=DIR` change that. To start from nothing, delete that
+folder **and** run `git clean -xdf tools/depends` in the checkout: `make` notes there what it has
+installed, and wouldn't install it again.
+
+## Android
+
+```sh
+tools/justdiscs-build/setup-android.sh                                    # once
+tools/justdiscs-build/build-android.sh --abi arm                          # JustDiscs
+tools/justdiscs-build/build-android.sh --abi arm --source ../kodi         # plain Kodi
+adb install -r ~/kodi-builds/xbmc-justdiscs/JustDiscs-Android-armeabi-v7a.apk
+```
+
+`--abi arm` is for 32-bit systems, such as the Chromecast with Google TV and the Google TV Streamer.
+`--abi arm64` is for 64-bit ones. It needs Android 7 or later. To install on a TV, turn on USB or network
+debugging in its developer options, and run `adb connect <address>` first.
+
+**The signing key matters.** Android only updates an installed app if the new one has the same
+key. JustDiscs so far was signed with one `debug.keystore`, which isn't in this repository.
+Keep a copy of it, and pass it with `--keystore FILE`, or put it at `~/.android/debug.keystore`.
+Without it, the script makes a new key, and you have to uninstall JustDiscs before the new one
+installs, which deletes its settings. The passwords are Android's usual `android`. For another
+kind of key, set `KODI_ANDROID_STORE_PASSWORD`, `KODI_ANDROID_KEY_ALIAS` and `KODI_ANDROID_KEY_PASSWORD`.
+
+Times, sizes and what was tested are [below](#what-was-tested).
+
+## Apple TV, iPhone and iPad
+
+JustDiscs was last built with Xcode 27.2. It needs nothing from Homebrew. Open Xcode once to accept the licence and add the
+tvOS or iOS platform. Have 20 GB free.
+
+There are two ways to get a signed app. **On the Mac that has your Apple account**, let Xcode sign it:
+
+```sh
+tools/justdiscs-build/build-apple.sh tvos --team TEAMID
+```
+
+Or add `--project`, open `~/kodi-builds/xbmc-justdiscs/build-tvos/kodi.xcodeproj`, choose the scheme `justdiscs`
+and your device, and press Run. The team ID is on developer.apple.com under Membership. It has to be there when
+the project is made: added later in Xcode, the files inside the app aren't signed.
+
+**On any other Mac**, such as a virtual one, make an unsigned package and sign it on yours:
+
+```sh
+tools/justdiscs-build/build-apple.sh tvos        # or ios
+# copy JustDiscs-AppleTV-unsigned.zip over, unzip it, and in its folder:
+security find-identity -v -p codesigning
+ls -t ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles
+./sign.sh "Apple Development: NAME (ID)" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/FILE.mobileprovision"
+```
+
+`~` doesn't work inside quotes, so write `$HOME`. If there's no profile yet, let Xcode make one: create an
+empty tvOS app, set your team, set the bundle identifier to `au.id.jking.justdiscs-tvos` (`-ios` for iOS),
+and run it on the device once. `sign.sh` stops if the profile has expired or is for another app or platform.
+
+**Install it:**
+
+1. On the Apple TV, open Settings > Remotes and Devices > Remote App and Devices. In Xcode, open Window >
+   Devices and Simulators, choose the Apple TV and type the code that it shows.
+2. Drag the app onto the list of installed apps there, or run:
+
+```sh
+xcrun devicectl list devices
+xcrun devicectl device install app --device "APPLE TV NAME" JustDiscs.app
+```
+
+With a paid account the app runs for a year, and with a free one for 7 days. Then sign and install it again.
+The first start asks for a password. discd needs the same one, as `KODI_PASSWORD` in `/etc/discd/env`.
+
+**Plain Kodi on Apple devices** needs care with the Xcode version:
+
+- Xcode 27 only makes apps with the UIScene life cycle, which Kodi doesn't have yet (1 January 2027). They
+  build, and stop when they start. It also refuses Kodi's minimum version, 12. JustDiscs fixes both.
+- So use Xcode 26, or wait until Kodi has UIScene. `build-apple.sh` checks, and says so. To pick
+  an Xcode, set `DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer`.
+- Its Apple TV app has a Top Shelf extension, which needs its own profile. `sign.sh` can't do
+  that, so sign it in Xcode, with `--team TEAMID --project`.
+
+### Simulator
+
+```sh
+tools/justdiscs-build/build-apple.sh tvos-simulator
+```
+
+[`tools/justdiscs-test`](../justdiscs-test/README.md) plays test discs in it. Don't start a simulator while a
+build is running on a small machine.
+
+## After a change
+
+Run the same command with `--app-only`. It skips the libraries, and only compiles what changed.
+Without it, `make` looks at every library, and rebuilds those with changed recipes.
+
+| You changed | Then |
+|---|---|
+| Kodi's code, the skin, keymaps or settings | `--app-only` |
+| a patch or version in `tools/depends/target/<library>` | `make -C tools/depends/target/<library> distclean`, then without `--app-only` |
+| FFmpeg's options in `JustDiscs.cmake` | `CMAKE_EXTRA_ARGUMENTS=-DENABLE_INTERNAL_FFMPEG=ON`, once |
+| curl's options there | `CMAKE_EXTRA_ARGUMENTS=-DENABLE_INTERNAL_CURL=ON`, once |
+| the branch | delete `build-…`, so that no files of the old one stay in the app |
+
+## What JustDiscs changes in the libraries
+
+It's all in the source, so a normal build applies it. There's nothing to patch by hand.
+
+| Where | What |
+|---|---|
+| [`cmake/scripts/common/JustDiscs.cmake`](../../cmake/scripts/common/JustDiscs.cmake) | what's left out (Python, SMB, NFS, CSS and more), and FFmpeg cut down to what discs need |
+| `tools/depends/target/libbluray/005…013` | libbluray's Java menus on current Java, inside the app, faster, and bug fixes |
+| `tools/depends/native/temurin` | a ready-made JDK that compiles the next two |
+| [`tools/depends/target/openjdk`](../depends/target/openjdk/README.md) | the Java that runs disc menus, with its patches explained |
+| `tools/depends/target/Makefile`, `native/Makefile` | which libraries are built. `JUSTDISCS_PYTHON=yes` brings Python back |
+
+On Apple devices Java is the slow "Zero" interpreter, linked into the app, because apps there may not
+generate code. On Android it's the normal one, as `.so` files.
+
+**To update libbluray or OpenJDK,** change `LIBBLURAY-VERSION` or `OPENJDK-VERSION`, then build only that
+library until all patches apply: `make -C tools/depends/target/libbluray distclean all`. Refresh a patch that
+doesn't. libbluray's patches are also listed in `cmake/modules/FindBluray.cmake`, for builds without depends.
+`native/temurin` must be the same Java release as `target/openjdk`.
+
+## Update Kodi
+
+`master` is only ever updated from Kodi, with GitHub's **Sync fork** button. Then bring it into JustDiscs:
+
+```sh
+git fetch origin
+git switch -c update-kodi origin/justdiscs
+git merge origin/master        # solve the conflicts, build, and open a pull request into justdiscs
+```
+
+Newer versions of Kodi can change the video database so that older ones can't read it, so don't go back.
+On the move to Kodi's next release: JustDiscs is based on version 23's development, so follow 23's branch
+when Kodi makes one, and not 22 ("Piers").
+
+## When it goes wrong
+
+| What you see | Why, and what to do |
+|---|---|
+| `make` stops in a library | Run the script again with `--jobs 1`: the last lines then are the real error. To start that library afresh, `make -C tools/depends/target/<library> distclean` |
+| Android: OpenJDK's `configure` stops | It needs `libcups2-dev` (`setup-android.sh`), and a Java that prints nothing extra. The script unsets `JAVA_TOOL_OPTIONS` for this |
+| Android: Gradle gets `429` from Maven Central | `--maven-mirror` uses Google's copy |
+| Android: `guid.hpp` or `newGuid` errors after CMake ran again | CMake forgets `GUID_ANDROID` once crossguid is installed. The script puts it into the installed header |
+| Android: the APK still has old code | `make apk/fast` by hand only packs. Use `make`, then `make apk`, as the script does |
+| Android: won't install, `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | It was signed with [another key](#android) |
+| Android: the app stops at the start with "cannot locate symbol" | Android resolves every symbol when it loads a library. Check the new library's with `llvm-nm -D --undefined-only` |
+| Android: `fmt` fails with `GEN=Ninja` | Use the normal Makefiles |
+| Apple: a library from Homebrew, or `pcre2` for macOS, when linking | Something else is in `PATH`. The script sets it to the system's. Don't add depends' `native/bin` either |
+| Apple: `xcodebuild requires Xcode` | `xcode-select` points at the Command Line Tools. The script uses `/Applications/Xcode.app` then, or set `DEVELOPER_DIR` |
+| Apple: "Java isn't in the app" | CMake made its own libbluray without Java. Delete `build-…`, run `make -C tools/depends/target/libbluray distclean`, and build again without `--app-only` |
+| Apple: Java menus are slow | The libraries were built for debugging. The scripts pass `--disable-debug` |
+| "libbluray was built without its jars" | As "Java isn't in the app" |
+| The disk fills up | `tools/depends/target/*/*-target-*` can go, if you then use `--app-only` |
+
+Don't run `git add -A` after a build without looking at `git status`.
