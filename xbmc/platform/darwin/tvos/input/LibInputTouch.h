@@ -39,7 +39,6 @@ typedef NS_ENUM(NSUInteger, UIPanGestureRecognizerDirection) {
 - (void)playPausePressed:(UITapGestureRecognizer*)sender;
 - (void)longPlayPausePressed:(UILongPressGestureRecognizer*)sender;
 - (void)doublePlayPausePressed:(UITapGestureRecognizer*)sender;
-- (void)SiriDoubleSelectHandler:(UITapGestureRecognizer*)sender;
 - (IBAction)IRRemoteUpArrowPressed:(UIGestureRecognizer*)sender;
 - (IBAction)IRRemoteDownArrowPressed:(UIGestureRecognizer*)sender;
 - (IBAction)IRRemoteLeftArrowPressed:(UIGestureRecognizer*)sender;

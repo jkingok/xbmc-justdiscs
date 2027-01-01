@@ -9,6 +9,9 @@
 #import <Foundation/NSTimer.h>
 #import <UIKit/UIEvent.h>
 
+// How long a button is held before it counts as a hold (seconds)
+constexpr NSTimeInterval HOLD_DELAY_S = 0.35;
+
 @interface TVOSLibInputRemote : NSObject
 {
   NSTimer* m_pressAutoRepeatTimer;

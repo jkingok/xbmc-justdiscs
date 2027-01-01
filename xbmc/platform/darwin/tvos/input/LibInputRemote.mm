@@ -103,7 +103,9 @@ NSTimeInterval REPEATED_KEYPRESS_PAUSE_S = 0.05;
     [g_xbmcController.inputHandler sendButtonPressed:keyId];
 
   NSNumber* number = @(keyId);
-  auto fireDate = [NSDate dateWithTimeIntervalSinceNow:REPEATED_KEYPRESS_DELAY_S];
+  auto fireDate = [NSDate dateWithTimeIntervalSinceNow:m_waitingKeyId != 0
+                                                         ? HOLD_DELAY_S
+                                                         : REPEATED_KEYPRESS_DELAY_S];
 
   // schedule repeated timer which starts after REPEATED_KEYPRESS_DELAY_S
   // and fires every REPEATED_KEYPRESS_PAUSE_S
