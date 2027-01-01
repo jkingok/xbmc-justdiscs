@@ -30,6 +30,7 @@
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/MediaSourceSettings.h"
+#include "threads/CriticalSection.h"
 #include "utils/JSONVariantParser.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -43,6 +44,7 @@
 #include <chrono>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -57,6 +59,9 @@ constexpr auto POLL_INTERVAL{5s};
 constexpr size_t SHOWN_DRIVES{3}; // as in the skin's Home.xml
 
 using Sources = std::map<std::string, std::string>; // name, path
+
+CCriticalSection songFoldersLock;
+std::vector<std::string> songFolders; // discd knows the videos of the songs in them
 
 struct Drive
 {
@@ -178,6 +183,15 @@ MusicVideos GetMusicVideos(const std::string& path, const CVariant& status)
   for (auto it = listed["paths"].begin_array(); it != listed["paths"].end_array(); ++it)
     musicVideos.paths.emplace_back(GetFolder(path, it->asString()));
   return musicVideos;
+}
+
+void AddSongFolders(const std::string& path,
+                    const CVariant& status,
+                    std::vector<std::string>& folders)
+{
+  const CVariant& listed{status["youtube_videos"]["paths"]};
+  for (auto it = listed.begin_array(); it != listed.end_array(); ++it)
+    folders.emplace_back(GetFolder(path, it->asString()));
 }
 
 // Has the library read their NFO files. Content that someone chose for a folder is left alone.
@@ -366,6 +380,13 @@ void CDiscdSources::Stop()
   StopThread();
 }
 
+bool CDiscdSources::KnowsVideoOf(const std::string& file)
+{
+  std::unique_lock lock(songFoldersLock);
+  return std::ranges::any_of(songFolders, [&file](const std::string& folder)
+                             { return StringUtils::StartsWith(file, folder); });
+}
+
 void CDiscdSources::Process()
 {
   CZeroconfBrowser* browser{CZeroconfBrowser::GetInstance()};
@@ -394,6 +415,7 @@ void CDiscdSources::Process()
 
     std::vector<Drive> drives;
     std::vector<EventPtr> log;
+    std::vector<std::string> folders;
     std::set<std::string> paths; // a discd can announce itself under several names
     Sources videos;
     Sources music;
@@ -407,6 +429,7 @@ void CDiscdSources::Process()
       {
         AddDrives(status, drives);
         AddLog(name, status, logged[path], log);
+        AddSongFolders(path, status, folders);
         shares[path] = GetShares(name, path, status);
 
         const MusicVideos musicVideos{GetMusicVideos(path, status)};
@@ -418,6 +441,11 @@ void CDiscdSources::Process()
       }
       videos.insert(shares[path].videos.begin(), shares[path].videos.end());
       music.insert(shares[path].music.begin(), shares[path].music.end());
+    }
+
+    {
+      std::unique_lock lock(songFoldersLock);
+      songFolders = std::move(folders);
     }
 
     auto* update{new Update{

@@ -11,6 +11,8 @@
 #import "IOSScreenManager.h"
 #import "XBMCController.h"
 
+#include "network/Zeroconf.h"
+
 #import "platform/darwin/NSLogDebugHelpers.h"
 
 #import <AVFoundation/AVAudioSession.h>
@@ -145,6 +147,7 @@
 
   [m_xbmcController pauseAnimation];
   [m_xbmcController becomeInactive];
+  CZeroconf::GetInstance()->SetAppActive(false);
 }
 
 - (void)sceneDidBecomeActive:(UIScene*)scene
@@ -153,6 +156,7 @@
 
   [m_xbmcController resumeAnimation];
   [m_xbmcController enterForeground];
+  CZeroconf::GetInstance()->SetAppActive(true);
 }
 
 - (void)sceneDidEnterBackground:(UIScene*)scene

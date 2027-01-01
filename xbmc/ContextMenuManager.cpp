@@ -23,6 +23,7 @@
 #include "favourites/ContextMenus.h"
 #include "messaging/ApplicationMessenger.h"
 #include "music/ContextMenus.h"
+#include "network/DiscdContextMenus.h"
 #include "pvr/PVRContextMenus.h"
 #include "utils/StringUtils.h"
 #include "utils/log.h"
@@ -78,6 +79,7 @@ void CContextMenuManager::Init()
       std::make_shared<CONTEXTMENU::CMusicPlayUsing>(),
       std::make_shared<CONTEXTMENU::CMusicPlayNext>(),
       std::make_shared<CONTEXTMENU::CMusicQueue>(),
+      std::make_shared<CONTEXTMENU::CPlayRealVideo>(),
       std::make_shared<CONTEXTMENU::CMusicGoToArtist>(),
       std::make_shared<CONTEXTMENU::CMusicGoToAlbum>(),
       std::make_shared<CONTEXTMENU::CAddonInfo>(),

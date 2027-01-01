@@ -1,4 +1,5 @@
-set(SOURCES DiscdSources.cpp
+set(SOURCES DiscdContextMenus.cpp
+            DiscdSources.cpp
             DNSNameCache.cpp
             EventClient.cpp
             EventPacket.cpp
@@ -17,7 +18,8 @@ set(SOURCES DiscdSources.cpp
             ZeroconfBrowser.cpp
             Zeroconf.cpp)
 
-set(HEADERS DiscdSources.h
+set(HEADERS DiscdContextMenus.h
+            DiscdSources.h
             DNSNameCache.h
             EventClient.h
             EventPacket.h
