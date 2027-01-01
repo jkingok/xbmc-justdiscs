@@ -13,15 +13,10 @@
 {
   NSTimer* m_pressAutoRepeatTimer;
   NSTimer* m_siriRemoteIdleTimer;
-  bool m_playPauseHeld;
-  NSDate* m_playPauseHoldEnd;
   int m_waitingKeyId; // sent on release, unless the key is held
 }
 
 @property(nonatomic) bool siriRemoteIdleState;
-
-- (void)playPauseHeld;
-- (void)playPauseReleased;
 
 - (void)startSiriRemoteIdleTimer;
 - (void)stopSiriRemoteIdleTimer;

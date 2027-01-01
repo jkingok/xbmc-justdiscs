@@ -1291,3 +1291,8 @@ msgstr ""
 msgctxt "#31754"
 msgid "Channel down"
 msgstr ""
+
+#: /xml/Includes_Help.xml
+msgctxt "#31755"
+msgid "Show the controls, with Stop"
+msgstr ""

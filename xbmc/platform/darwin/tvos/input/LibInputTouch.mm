@@ -343,11 +343,9 @@ int GetButtonId(UIPressType type)
   switch (sender.state)
   {
     case UIGestureRecognizerStateBegan:
-      [g_xbmcController.inputHandler.inputRemote playPauseHeld];
-      break;
-    case UIGestureRecognizerStateEnded:
-    case UIGestureRecognizerStateCancelled:
-      [g_xbmcController.inputHandler.inputRemote playPauseReleased];
+      CLog::Log(LOGDEBUG, "Input: Siri remote play/pause long press (id: 20)");
+      [g_xbmcController.inputHandler sendButtonPressed:20];
+      [g_xbmcController.inputHandler.inputRemote startSiriRemoteIdleTimer];
       break;
     default:
       break;
