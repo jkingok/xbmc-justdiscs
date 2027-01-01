@@ -124,12 +124,15 @@ Without it, `make` looks at every library, and rebuilds those with changed recip
 |---|---|
 | Kodi's code, the skin, keymaps or settings | `--app-only` |
 | libbluray: its version or a patch | `--app-only --bluray` |
-| another library in `tools/depends/target/<library>` | `make -C tools/depends/target/<library> distclean`, then without `--app-only` |
+| OpenJDK, or another library that's listed as `DEPENDS` in `tools/depends/target/Makefile` | `make -C tools/depends/target/<library> distclean`, then without `--app-only` |
+| a library that only CMake builds, such as libdvdnav, libdvdread or libass | in `depends/<platform>`, delete its `.a` from `lib` and its `.pc` from `lib/pkgconfig`, and delete `build-…`. Then `--app-only` |
 | FFmpeg's options in `JustDiscs.cmake` | `CMAKE_EXTRA_ARGUMENTS=-DENABLE_INTERNAL_FFMPEG=ON`, once |
 | curl's options there | `CMAKE_EXTRA_ARGUMENTS=-DENABLE_INTERNAL_CURL=ON`, once |
 | the branch | delete `build-…`, so that no files of the old one stay in the app |
 
-Moving the work folder, or switching the checkout to another commit and back, compiles the whole app again. Rebuilding for
+The first `--app-only` after a build from nothing, and each `--bluray`, compile most of the app again: about 5
+minutes on a fast Mac, and 15 with 4 cores. So does switching the checkout to another commit and back. The work folder can't be moved,
+because its path is in its files. After a move, [start from nothing](#get-the-source). Rebuilding for
 Apple TV needs about 7 GB free, even after a small change.
 
 ## What JustDiscs changes in the libraries
@@ -195,8 +198,8 @@ Don't run `git add -A` after a build without looking at `git status`.
 
 | | From nothing | Result |
 |---|---|---|
-| JustDiscs, Android 32-bit | yes, in a cloud container with 4 cores: 29 minutes | the same files and signing key as the package before it. This one wasn't started |
-| JustDiscs, Apple TV | no: on top of an earlier build, Xcode 27.2, macOS 27.2 | builds, and makes the package. `sign.sh` was tried without a real certificate |
+| JustDiscs, Android 32-bit | yes, in a cloud container with 4 cores: 27 minutes | the same files and signing key as the package before it. This one wasn't started |
+| JustDiscs, Apple TV | no: with the libraries of an earlier build, Xcode 27.2, macOS 27.2 | builds, and makes the package, also with `--bluray`. `sign.sh` was tried without a real certificate |
 | JustDiscs, iPhone and iPad | with the same commands by hand on 30 December: 20 minutes, 8 cores | works in the simulator |
 | `--team` and `--project` | no | not tried |
 | Kodi on Apple devices | no | not tried with these scripts. They refuse it with Xcode 27 |

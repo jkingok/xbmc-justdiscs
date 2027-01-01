@@ -97,7 +97,7 @@ fi
 make -C target/cmakebuildsys BUILD_DIR="$BUILD" CMAKE_EXTRA_ARGUMENTS="${CMAKE_EXTRA_ARGUMENTS:-}"
 # CMake only defines GUID_ANDROID in the run that builds crossguid, and not once it is installed
 GUID=$PREFIX/include/crossguid/guid.hpp
-if [ -f "$GUID" ] && ! grep -q GUID_ANDROID "$GUID"; then
+if [ -f "$GUID" ] && ! grep -q '^#define GUID_ANDROID' "$GUID"; then
   printf '#ifndef GUID_ANDROID\n#define GUID_ANDROID\n#endif\n' | cat - "$GUID" > "$GUID.new"
   mv "$GUID.new" "$GUID"
 fi
