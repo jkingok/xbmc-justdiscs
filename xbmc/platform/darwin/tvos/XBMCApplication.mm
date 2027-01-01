@@ -8,6 +8,8 @@
 
 #import "platform/darwin/tvos/XBMCApplication.h"
 
+#include "network/Zeroconf.h"
+
 #import "platform/darwin/NSLogDebugHelpers.h"
 #import "platform/darwin/tvos/PreflightHandler.h"
 #if defined(HAS_TVOS_TOPSHELF)
@@ -117,12 +119,24 @@
   [self.xbmcController enterForeground];
 }
 
+- (void)sceneDidBecomeActive:(UIScene*)scene
+{
+  CZeroconf::GetInstance()->SetSuspended(false);
+}
+
 - (void)scene:(UIScene*)scene openURLContexts:(NSSet<UIOpenURLContext*>*)URLContexts
 {
   [self handleURLContexts:URLContexts];
 }
 
 #pragma mark - Shutdown Procedures
+
+- (void)sceneWillResignActive:(UIScene*)scene
+{
+  // The screensaver or another tvOS overlay covers Kodi, maybe until the device sleeps.
+  // A service that's still announced then lets other devices wake it, and the TV with it.
+  CZeroconf::GetInstance()->SetSuspended(true);
+}
 
 - (void)sceneDidEnterBackground:(UIScene*)scene
 {

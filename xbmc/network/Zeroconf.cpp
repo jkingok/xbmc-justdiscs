@@ -75,7 +75,7 @@ bool CZeroconf::PublishService(const std::string& fcr_identifier,
   std::pair<tServiceMap::const_iterator, bool> ret = m_service_map.insert(std::make_pair(fcr_identifier, info));
   if(!ret.second) //identifier exists
     return false;
-  if(m_started)
+  if (m_started && !m_suspended)
     CServiceBroker::GetJobManager()->AddJob(new CPublish(fcr_identifier, info), nullptr);
 
   //not yet started, so its just queued
@@ -124,7 +124,8 @@ bool CZeroconf::Start()
     return true;
   m_started = true;
 
-  CServiceBroker::GetJobManager()->AddJob(new CPublish(m_service_map), nullptr);
+  if (!m_suspended)
+    CServiceBroker::GetJobManager()->AddJob(new CPublish(m_service_map), nullptr);
   return true;
 }
 
@@ -135,6 +136,20 @@ void CZeroconf::Stop()
     return;
   doStop();
   m_started = false;
+}
+
+void CZeroconf::SetSuspended(bool suspended)
+{
+  std::unique_lock lock(*mp_crit_sec);
+  if (m_suspended == suspended)
+    return;
+  m_suspended = suspended;
+  if (!m_started)
+    return;
+  if (suspended)
+    doStop();
+  else
+    CServiceBroker::GetJobManager()->AddJob(new CPublish(m_service_map), nullptr);
 }
 
 CZeroconf*  CZeroconf::GetInstance()
@@ -179,9 +194,15 @@ CZeroconf::CPublish::CPublish(const tServiceMap& servmap)
 
 bool CZeroconf::CPublish::DoWork()
 {
+  CZeroconf* zeroconf = CZeroconf::GetInstance();
+  // Publishing may have been stopped while this job was queued
+  std::unique_lock lock(*zeroconf->mp_crit_sec);
+  if (!zeroconf->m_started || zeroconf->m_suspended)
+    return true;
+
   for (const auto& it : m_servmap)
-    CZeroconf::GetInstance()->doPublishService(it.first, it.second.type, it.second.name,
-                                               it.second.port, it.second.txt);
+    zeroconf->doPublishService(it.first, it.second.type, it.second.name, it.second.port,
+                               it.second.txt);
 
   return true;
 }

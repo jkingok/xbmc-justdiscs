@@ -66,6 +66,10 @@ public:
   // a call to Start() will republish them
   void Stop();
 
+  // withdraws all services from the network until it's called with false, whatever is
+  // started or published in the meantime
+  void SetSuspended(bool suspended);
+
   // class methods
   // access to singleton; singleton gets created on call if not existent
   // if zeroconf is disabled (!HAS_ZEROCONF), this will return a dummy implementation that
@@ -121,6 +125,7 @@ private:
   typedef std::map<std::string, PublishInfo> tServiceMap;
   tServiceMap m_service_map;
   bool m_started = false;
+  bool m_suspended = false;
 
   static CZeroconf* smp_instance;
 
