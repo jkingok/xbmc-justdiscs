@@ -1,0 +1,14 @@
+diff --git a/tools/depends/configure.ac b/tools/depends/configure.ac
+index 6d4d2efb8..f0618e635 100644
+--- a/tools/depends/configure.ac
++++ b/tools/depends/configure.ac
+@@ -542,7 +542,8 @@ case $host in
+ 
+         case $platform_os in
+           darwin_embedded)
+-            target_minver="12.0"
++            # Xcode 27 rejects iOS/tvOS deployment targets below 15.0
++            target_minver="15.0"
+           ;;
+           osx)
+             target_minver="11.0"

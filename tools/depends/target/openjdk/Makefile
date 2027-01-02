@@ -36,13 +36,15 @@ CLEAN_ENV=env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES -u CC -u CXX 
 ifeq ($(OS),android)
 ifeq ($(CPU),arm64-v8a)
   CLANG_TARGET=aarch64-linux-android$(NDK_LEVEL)
+else ifeq ($(CPU),x86_64)
+  CLANG_TARGET=x86_64-linux-android$(NDK_LEVEL)
 else
   CLANG_TARGET=armv7a-linux-androideabi$(NDK_LEVEL)
   CLANG_FLAGS=-mfloat-abi=softfp -marm
   ABI_PROFILE=--with-abi-profile=arm-vfp-sflt
 endif
 PATCHES=006-android.patch
-CUPS_HEADERS=/usr/include/cups
+CUPS_HEADERS=$(if $(filter osx,$(NATIVE_OS)),$$(xcrun --sdk macosx --show-sdk-path))/usr/include/cups
 LIBDYLIB=$(PLATFORM)/build/runtime/lib/libjvm.so
 
 CONFIGURE=bash configure \

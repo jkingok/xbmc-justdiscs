@@ -1,0 +1,226 @@
+diff --git a/xbmc/platform/darwin/ios/Info.plist.in b/xbmc/platform/darwin/ios/Info.plist.in
+index bc404b2bb..95bc1d02e 100644
+--- a/xbmc/platform/darwin/ios/Info.plist.in
++++ b/xbmc/platform/darwin/ios/Info.plist.in
+@@ -84,6 +84,23 @@
+ 	<string>@APP_SCMID@</string>
+ 	<key>LSRequiresIPhoneOS</key>
+ 	<true/>
++	<key>UIApplicationSceneManifest</key>
++	<dict>
++		<key>UIApplicationSupportsMultipleScenes</key>
++		<false/>
++		<key>UISceneConfigurations</key>
++		<dict>
++			<key>UIWindowSceneSessionRoleApplication</key>
++			<array>
++				<dict>
++					<key>UISceneConfigurationName</key>
++					<string>Default</string>
++					<key>UISceneDelegateClassName</key>
++					<string>XBMCSceneDelegate</string>
++				</dict>
++			</array>
++		</dict>
++	</dict>
+ 	<key>UIBackgroundModes</key>
+ 	<array>
+ 		<string>audio</string>
+diff --git a/xbmc/platform/darwin/ios/XBMCApplication.h b/xbmc/platform/darwin/ios/XBMCApplication.h
+index 7151a85e7..3e3598a3b 100644
+--- a/xbmc/platform/darwin/ios/XBMCApplication.h
++++ b/xbmc/platform/darwin/ios/XBMCApplication.h
+@@ -10,3 +10,6 @@
+ 
+ @interface XBMCApplicationDelegate : UIResponder <UIApplicationDelegate>
+ @end
++
++@interface XBMCSceneDelegate : UIResponder <UIWindowSceneDelegate>
++@end
+diff --git a/xbmc/platform/darwin/ios/XBMCApplication.mm b/xbmc/platform/darwin/ios/XBMCApplication.mm
+index 13191bc70..19c3867a4 100644
+--- a/xbmc/platform/darwin/ios/XBMCApplication.mm
++++ b/xbmc/platform/darwin/ios/XBMCApplication.mm
+@@ -16,9 +16,6 @@
+ #import <AVFoundation/AVAudioSession.h>
+ 
+ @implementation XBMCApplicationDelegate
+-{
+-  XBMCController* m_xbmcController;
+-}
+ 
+ // - iOS6 rotation API - will be called on iOS7 runtime!--------
+ // - on iOS7 first application is asked for supported orientation
+@@ -29,50 +26,11 @@
+   return [[window rootViewController] supportedInterfaceOrientations];
+ }
+ 
+-- (void)applicationWillResignActive:(UIApplication *)application
+-{
+-  PRINT_SIGNATURE();
+-
+-  [m_xbmcController pauseAnimation];
+-  [m_xbmcController becomeInactive];
+-}
+-
+-- (void)applicationDidBecomeActive:(UIApplication *)application
+-{
+-  PRINT_SIGNATURE();
+-
+-  [m_xbmcController resumeAnimation];
+-  [m_xbmcController enterForeground];
+-}
+-
+-- (void)applicationDidEnterBackground:(UIApplication *)application
+-{
+-  PRINT_SIGNATURE();
+-
+-  if (application.applicationState == UIApplicationStateBackground)
+-  {
+-    // the app is turn into background, not in by screen lock which has app state inactive.
+-    [m_xbmcController enterBackground];
+-  }
+-}
+-
+ - (void)applicationWillTerminate:(UIApplication *)application
+ {
+   PRINT_SIGNATURE();
+ 
+-  [m_xbmcController stopAnimation];
+-}
+-
+-- (void)applicationWillEnterForeground:(UIApplication *)application
+-{
+-  PRINT_SIGNATURE();
+-}
+-
+-- (BOOL)application:(UIApplication*)app
+-            openURL:(NSURL*)url
+-            options:(NSDictionary<UIApplicationOpenURLOptionsKey, id>*)options
+-{
+-  return NO;
++  [g_xbmcController stopAnimation];
+ }
+ 
+ - (void)screenDidConnect:(NSNotification *)aNotification
+@@ -108,10 +66,6 @@
+   PRINT_SIGNATURE();
+ 
+   [[UIDevice currentDevice] setBatteryMonitoringEnabled:YES];
+-  UIScreen *currentScreen = [UIScreen mainScreen];
+-
+-  m_xbmcController = [[XBMCController alloc] initWithFrame: [currentScreen bounds] withScreen:currentScreen];
+-  [m_xbmcController startAnimation];
+   [self registerScreenNotifications:YES];
+ 
+   NSError *err = nil;
+@@ -169,6 +123,51 @@
+ 
+ @end
+ 
++@implementation XBMCSceneDelegate
++{
++  XBMCController* m_xbmcController;
++}
++
++- (void)scene:(UIScene*)scene
++    willConnectToSession:(UISceneSession*)session
++                 options:(UISceneConnectionOptions*)connectionOptions
++{
++  PRINT_SIGNATURE();
++
++  m_xbmcController =
++      [[XBMCController alloc] initWithWindowScene:static_cast<UIWindowScene*>(scene)];
++  [m_xbmcController startAnimation];
++}
++
++- (void)sceneWillResignActive:(UIScene*)scene
++{
++  PRINT_SIGNATURE();
++
++  [m_xbmcController pauseAnimation];
++  [m_xbmcController becomeInactive];
++}
++
++- (void)sceneDidBecomeActive:(UIScene*)scene
++{
++  PRINT_SIGNATURE();
++
++  [m_xbmcController resumeAnimation];
++  [m_xbmcController enterForeground];
++}
++
++- (void)sceneDidEnterBackground:(UIScene*)scene
++{
++  PRINT_SIGNATURE();
++
++  if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground)
++  {
++    // the app is turn into background, not in by screen lock which has app state inactive.
++    [m_xbmcController enterBackground];
++  }
++}
++
++@end
++
+ 
+ static void SigPipeHandler(int s)
+ {
+diff --git a/xbmc/platform/darwin/ios/XBMCController.h b/xbmc/platform/darwin/ios/XBMCController.h
+index b2a06d071..fbe625ca7 100644
+--- a/xbmc/platform/darwin/ios/XBMCController.h
++++ b/xbmc/platform/darwin/ios/XBMCController.h
+@@ -79,7 +79,7 @@
+ - (void) enableScreenSaver;
+ - (bool) changeScreen: (unsigned int)screenIdx withMode:(UIScreenMode *)mode;
+ - (void) activateScreen: (UIScreen *)screen withOrientation:(UIInterfaceOrientation)newOrientation;
+-- (id)   initWithFrame:(CGRect)frame withScreen:(UIScreen *)screen;
++- (id)initWithWindowScene:(UIWindowScene*)windowScene;
+ - (CVEAGLContext)getEAGLContextObj;
+ @end
+ 
+diff --git a/xbmc/platform/darwin/ios/XBMCController.mm b/xbmc/platform/darwin/ios/XBMCController.mm
+index cdb9e41fb..c89c616d1 100644
+--- a/xbmc/platform/darwin/ios/XBMCController.mm
++++ b/xbmc/platform/darwin/ios/XBMCController.mm
+@@ -48,6 +48,7 @@
+ #include "TextureCache.h"
+ #undef id
+ 
++#include <algorithm>
+ #include <math.h>
+ #include <signal.h>
+ 
+@@ -562,7 +563,7 @@ public:
+   }
+ }
+ //--------------------------------------------------------------
+-- (id)initWithFrame:(CGRect)frame withScreen:(UIScreen *)screen
++- (id)initWithWindowScene:(UIWindowScene*)windowScene
+ {
+   PRINT_SIGNATURE();
+   m_screenIdx = 0;
+@@ -575,9 +576,8 @@ public:
+   m_isPlayingBeforeInactive = NO;
+   m_bgTask = UIBackgroundTaskInvalid;
+ 
+-  m_window = [[UIWindow alloc] initWithFrame:frame];
++  m_window = [[UIWindow alloc] initWithWindowScene:windowScene];
+   [m_window setRootViewController:self];
+-  m_window.screen = screen;
+   /* Turn off autoresizing */
+   m_window.autoresizingMask = 0;
+   m_window.autoresizesSubviews = NO;
+@@ -604,7 +604,11 @@ public:
+   self.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+   self.view.autoresizesSubviews = YES;
+ 
+-  m_glView = [[IOSEAGLView alloc] initWithFrame:self.view.bounds withScreen:UIScreen.mainScreen];
++  // On iPad the scene can still be portrait here, before it rotates to landscape
++  const CGSize size = self.view.bounds.size;
++  const CGRect frame = CGRectMake(0, 0, std::max(size.width, size.height),
++                                  std::min(size.width, size.height));
++  m_glView = [[IOSEAGLView alloc] initWithFrame:frame withScreen:UIScreen.mainScreen];
+   [[IOSScreenManager sharedInstance] setView:m_glView];
+   [m_glView setMultipleTouchEnabled:YES];
+ 

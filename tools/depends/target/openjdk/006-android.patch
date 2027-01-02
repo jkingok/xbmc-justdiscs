@@ -1,3 +1,16 @@
+diff --git a/make/autoconf/basic.m4 b/make/autoconf/basic.m4
+--- a/make/autoconf/basic.m4
++++ b/make/autoconf/basic.m4
+@@ -378,7 +378,8 @@
+       [UTIL_PREPEND_TO_PATH([EXTRA_PATH],$with_extra_path)]
+   )
+ 
+-  if test "x$OPENJDK_BUILD_OS" = "xmacosx"; then
++  # The sysroot is the target's: a Mac can build for Android too
++  if test "x$OPENJDK_TARGET_OS" = "xmacosx"; then
+     BASIC_SETUP_XCODE_SYSROOT
+   fi
+ 
 diff --git a/make/autoconf/flags-cflags.m4 b/make/autoconf/flags-cflags.m4
 index 423654cd5..60a3c9725 100644
 --- a/make/autoconf/flags-cflags.m4
