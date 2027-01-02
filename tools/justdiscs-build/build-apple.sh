@@ -13,7 +13,7 @@ Usage: $(basename "$0") tvos|ios|tvos-simulator|ios-simulator [options]
   --project      stop once the Xcode project is there, to go on in Xcode
   --app-only     don't look at the libraries again
   --bluray       build libbluray again, after a change to it or its patches
-  --force        build even if the app won't start with this Xcode
+  --no-topshelf  leave plain Kodi's Top Shelf out, if you have one profile
   --jobs N       [number of CPUs]
 USAGE
 }
@@ -29,7 +29,7 @@ esac
 TARGET=$1; shift
 HERE=$(cd "$(dirname "$0")" && pwd)
 SOURCE=$(cd "$HERE/../.." && pwd)
-WORK='' ID='' TEAM='' PROJECT_ONLY='' APP_ONLY='' BLURAY='' FORCE=''
+WORK='' ID='' TEAM='' PROJECT_ONLY='' APP_ONLY='' BLURAY='' TOPSHELF=''
 JOBS=$(getconf _NPROCESSORS_ONLN)
 while [ $# -gt 0 ]; do
   case $1 in
@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
     --project) PROJECT_ONLY=yes; shift ;;
     --app-only) APP_ONLY=yes; shift ;;
     --bluray) BLURAY=yes; shift ;;
-    --force) FORCE=yes; shift ;;
+    --no-topshelf) TOPSHELF=-DENABLE_TOPSHELF=OFF; shift ;;
     --jobs) JOBS=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -70,20 +70,14 @@ fi
 ID=$ID-${TARGET%-simulator}
 echo "Building $APP ($ID) for $TARGET with Xcode $XCODE in $WORK"
 
-PLIST=$SOURCE/xbmc/platform/darwin/${TARGET%-simulator}/Info.plist.in
-if [ "$XCODE" -ge 27 ] && [ -z "$FORCE" ] && ! grep -q UIApplicationSceneManifest "$PLIST"; then
-  fail "this source has no UIScene support. Built with Xcode 27 or newer it would stop at the
-  start. Use Xcode 26 (DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer). See README.md."
-fi
-
-# Kodi deletes the Top Shelf extension's profile after Xcode put it in, so the app can't be installed
-if [ -n "$TEAM" ] && [ "$TARGET" = tvos ] &&
-   ! grep -q ENABLE_TOPSHELF "$SOURCE/cmake/scripts/darwin_embedded/ExtraTargets.cmake"; then
-  PATCH=$HERE/kodi-topshelf-profile.patch
-  if ! git -C "$SOURCE" apply --reverse --check "$PATCH" 2>/dev/null; then
-    git -C "$SOURCE" apply "$PATCH" || fail "$PATCH doesn't fit this Kodi any more. See README.md."
+# What plain Kodi needs for Xcode 27, and to be signed
+if grep -q '^APP_PACKAGE org.xbmc.kodi$' "$SOURCE/version.txt"; then
+  TOPSHELF=${TOPSHELF:--DENABLE_TOPSHELF=ON}  # CMake remembers what the last build used
+  for PATCH in "$HERE"/kodi-patches/*.patch; do
+    git -C "$SOURCE" apply --reverse --check "$PATCH" 2>/dev/null && continue
+    git -C "$SOURCE" apply "$PATCH" || fail "$(basename "$PATCH") doesn't fit this Kodi. See README.md."
     echo "Applied $(basename "$PATCH") to $SOURCE"
-  fi
+  done
 fi
 
 cd "$SOURCE/tools/depends"
@@ -94,7 +88,7 @@ if [ -z "$APP_ONLY" ]; then
       git -C $SOURCE clean -xdf tools/depends
   and start again."
   fi
-  [ -x configure ] || ./bootstrap
+  [ configure -nt configure.ac ] || ./bootstrap
   ./configure --host=aarch64-apple-darwin --with-platform="$TARGET" --prefix="$WORK/depends" \
     --with-tarballs="${TARBALLS:-$HOME/kodi-builds/tarballs}" --disable-debug
   make -j"$JOBS"
@@ -110,7 +104,8 @@ if [ -n "$BLURAY" ]; then
 fi
 
 make -C target/cmakebuildsys BUILD_DIR="$BUILD" \
-  CMAKE_EXTRA_ARGUMENTS="-DPLATFORM_BUNDLE_IDENTIFIER=$ID ${TEAM:+-DDEVELOPMENT_TEAM=$TEAM} ${CMAKE_EXTRA_ARGUMENTS:-}"
+  CMAKE_EXTRA_ARGUMENTS="-DPLATFORM_BUNDLE_IDENTIFIER=$ID $TOPSHELF ${TEAM:+-DDEVELOPMENT_TEAM=$TEAM} ${CMAKE_EXTRA_ARGUMENTS:-}"
+[ "$TOPSHELF" != -DENABLE_TOPSHELF=OFF ] || rm -rf "$BUILD/build/Release-$SDK/$APP.app/PlugIns"
 [ -z "$PROJECT_ONLY" ] || { echo "Done: $BUILD/kodi.xcodeproj, scheme $APP_LC"; exit 0; }
 
 if [ -n "$TEAM" ]; then SIGNING=-allowProvisioningUpdates; else SIGNING=CODE_SIGNING_ALLOWED=NO; fi

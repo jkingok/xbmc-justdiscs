@@ -2,7 +2,7 @@
 # Signs the unsigned app beside this script for an Apple TV, iPhone or iPad.
 #   ./sign.sh "<identity>" <file.mobileprovision> [<Top Shelf's file.mobileprovision>]
 #   <identity>: a name or number from: security find-identity -v -p codesigning
-#   the second profile is only for plain Kodi on Apple TV
+#   the second profile is only for plain Kodi on Apple TV. Without it, the Top Shelf is left out
 #   ./sign.sh - -      signs without a certificate, only to test the script; it can't be installed
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -23,15 +23,16 @@ case $(get "$APP/Info.plist" CFBundleSupportedPlatforms:0) in
 esac
 EXT=$(find "$APP/PlugIns" -maxdepth 1 -name '*.appex' 2>/dev/null || true)
 [ "$(printf '%s' "$EXT" | grep -c ^)" -le 1 ] || fail "this app has more than one extension"
-GROUP=''
-if [ -n "$EXT" ]; then
-  # Kodi shares the Top Shelf's pictures with it through this group
-  GROUP=group.$BUNDLE
-  [ "$PROFILE" = - ] || [ -n "$EXT_PROFILE" ] ||
-    fail "$(basename "$EXT") needs its own profile, for $(get "$EXT/Info.plist" CFBundleIdentifier)"
-elif [ -n "$EXT_PROFILE" ]; then
+if [ -z "$EXT" ] && [ -n "$EXT_PROFILE" ]; then
   fail "this app has no extension, so it takes one profile"
+elif [ -n "$EXT" ] && [ "$PROFILE" != - ] && [ -z "$EXT_PROFILE" ]; then
+  echo "One profile, so this leaves out $(basename "$EXT"). To have it later, start from the zip again."
+  rm -rf "$EXT"
+  rmdir "$APP/PlugIns" 2>/dev/null || true
+  EXT=''
 fi
+# Kodi shares the Top Shelf's pictures with it through this group
+GROUP=${EXT:+group.$BUNDLE}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
 # Puts a profile into a bundle, and writes the entitlements that it grants to a file

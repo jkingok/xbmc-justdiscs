@@ -151,23 +151,30 @@ xcrun devicectl device install app --device "APPLE TV NAME" JustDiscs.app
 With a paid account the app runs for a year, and with a free one for 7 days. Then sign and install it again.
 The first start asks for a password. discd needs the same one, as `KODI_PASSWORD` in `/etc/discd/env`.
 
-**Plain Kodi on Apple devices** needs care with the Xcode version:
+**Plain Kodi on Apple devices** takes the same commands, with `--source ../kodi`. Kodi can't do everything by itself that
+Xcode 27 and signing need, so `build-apple.sh` first applies these patches to that checkout. They have nothing of
+JustDiscs' disc features, and JustDiscs doesn't need them.
 
-- Xcode 27 only makes apps with the UIScene life cycle, which Kodi doesn't have yet (1 January 2027). They
-  build, and stop when they start. It also refuses Kodi's minimum version, 12. JustDiscs fixes both.
-- So use Xcode 26, or wait until Kodi has UIScene. `build-apple.sh` checks, and says so. To pick
-  an Xcode, set `DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer`.
-- Its Apple TV app has a Top Shelf extension, which JustDiscs leaves out. See below.
+| [`kodi-patches`](kodi-patches) | What |
+|---|---|
+| `001-minimum-version` | raises the oldest iOS and tvOS from 12 to 15, as Xcode 27 refuses 12 |
+| `002-tvos-uiscene`, `003-ios-uiscene` | the UIScene life cycle. Without it, apps made with Xcode 27 stop when they start. On iOS, moving the picture to an external display isn't adapted to it |
+| `004-topshelf-optional` | lets the Apple TV app go without its Top Shelf extension, and keeps the extension's profile, which Kodi's own script deletes |
 
-**Kodi's Top Shelf** is a small app inside the app, so it's signed by itself. It needs the ID
+The patches stay in the checkout as local changes, and running the script again doesn't apply them twice. Before you
+update it, undo them with `git -C ../kodi checkout .`, which drops **all** local changes there. If a patch doesn't fit a
+newer Kodi, look whether Kodi has that change now, and then delete the patch.
+
+**Kodi's Top Shelf** is a small app inside the app. It needs a profile of its own, for
 `au.id.jking.kodi-tvos.topshelf`, and both need the App Group `group.au.id.jking.kodi-tvos`.
 
-- **Xcode signs:** `build-apple.sh tvos --source ../kodi --team TEAMID`. Kodi's own script deletes the extension's
-  profile after Xcode put it in, and then the app can't be installed. `build-apple.sh` fixes that with
-  `kodi-topshelf-profile.patch`, which changes one file in the Kodi checkout. Undo it before you update that checkout:
-  `git -C ../kodi checkout tools/darwin/Support/Codesign-topshelf.command`.
-- **`sign.sh` signs:** give it two profiles, the app's and then the Top Shelf's. To get them, let Xcode make an empty
-  tvOS app with a TV Top Shelf extension, with these two IDs and the App Group on both, and run it on the device once.
+| | With one profile, no Top Shelf | With the Top Shelf |
+|---|---|---|
+| `sign.sh` | give it the app's profile. It takes the extension out | give it the app's profile, then the extension's |
+| Xcode signs, `--team TEAMID` | add `--no-topshelf` | nothing to add |
+
+To get both profiles for `sign.sh`, let Xcode make an empty tvOS app with a TV Top Shelf extension, with these two IDs
+and the App Group on both, and run it on the device once.
 
 ### Simulator
 

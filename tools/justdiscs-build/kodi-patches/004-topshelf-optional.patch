@@ -1,0 +1,86 @@
+diff --git a/cmake/platform/darwin_embedded/tvos.cmake b/cmake/platform/darwin_embedded/tvos.cmake
+index 21e04ebd6..ff61c37f2 100644
+--- a/cmake/platform/darwin_embedded/tvos.cmake
++++ b/cmake/platform/darwin_embedded/tvos.cmake
+@@ -2,4 +2,5 @@ list(APPEND ARCH_DEFINES -DTARGET_DARWIN_TVOS)
+ set(ENABLE_AIRTUNES OFF CACHE BOOL "" FORCE)
+ set(${CORE_SYSTEM_NAME}_SEARCH_CONFIG NO_DEFAULT_PATH CACHE STRING "")
+ set(PLATFORM_OPTIONAL_DEPS_EXCLUDE CEC)
++option(ENABLE_TOPSHELF "Build the Top Shelf extension? It needs an App Group and its own profile" ON)
+ 
+diff --git a/cmake/scripts/darwin_embedded/ExtraTargets.cmake b/cmake/scripts/darwin_embedded/ExtraTargets.cmake
+index 5357377e9..3f0027018 100644
+--- a/cmake/scripts/darwin_embedded/ExtraTargets.cmake
++++ b/cmake/scripts/darwin_embedded/ExtraTargets.cmake
+@@ -1,4 +1,4 @@
+-if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
++if(CORE_PLATFORM_NAME_LC STREQUAL tvos AND ENABLE_TOPSHELF)
+   # top shelf extension
+   set(TOPSHELF_EXTENSION_NAME "${APP_NAME_LC}-topshelf")
+   set(TOPSHELF_BUNDLE_EXTENSION appex)
+diff --git a/cmake/scripts/darwin_embedded/Install.cmake b/cmake/scripts/darwin_embedded/Install.cmake
+index 64b0e455a..b4aa5e080 100644
+--- a/cmake/scripts/darwin_embedded/Install.cmake
++++ b/cmake/scripts/darwin_embedded/Install.cmake
+@@ -11,9 +11,13 @@ if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
+   message("generating missing asset catalog images...")
+   execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/darwin/Support/GenerateMissingImages-tvos.py "${ASSET_CATALOG}" ${ASSET_CATALOG_APPICON} ${ASSET_CATALOG_LAUNCH_IMAGE})
+ 
+-  # entitlements
+-  set(ENTITLEMENTS_OUT_PATH "${CMAKE_BINARY_DIR}/CMakeFiles/${APP_NAME_LC}.dir/Kodi.entitlements")
+-  configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/Kodi.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
++  # entitlements: only the App Group, which the app shares with the top shelf
++  if(ENABLE_TOPSHELF)
++    set(ENTITLEMENTS_OUT_PATH "${CMAKE_BINARY_DIR}/CMakeFiles/${APP_NAME_LC}.dir/Kodi.entitlements")
++    configure_file(${CMAKE_SOURCE_DIR}/xbmc/platform/darwin/tvos/Kodi.entitlements.in ${ENTITLEMENTS_OUT_PATH} @ONLY)
++  else()
++    unset(ENTITLEMENTS_OUT_PATH)
++  endif()
+ 
+   set_target_properties(${APP_NAME_LC} PROPERTIES
+     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME ${ASSET_CATALOG_LAUNCH_IMAGE}
+@@ -51,7 +55,7 @@ if(PROVISIONING_PROFILE_APP)
+ endif()
+ 
+ # top shelf provisioning profile
+-if(CORE_PLATFORM_NAME_LC STREQUAL tvos)
++if(CORE_PLATFORM_NAME_LC STREQUAL tvos AND ENABLE_TOPSHELF)
+   set(CODE_SIGN_STYLE_TOPSHELF Automatic)
+   set(PROVISIONING_PROFILE_TOPSHELF "" CACHE STRING "Provisioning profile name for the Top Shelf")
+   if(PROVISIONING_PROFILE_TOPSHELF)
+diff --git a/tools/darwin/Support/Codesign-topshelf.command b/tools/darwin/Support/Codesign-topshelf.command
+index 1ab30d936..64d9dd4e9 100755
+--- a/tools/darwin/Support/Codesign-topshelf.command
++++ b/tools/darwin/Support/Codesign-topshelf.command
+@@ -4,8 +4,7 @@ set -x
+ 
+ LDID="$NATIVEPREFIX/bin/ldid"
+ 
+-# Delete existing codesign and provisioning file
+-rm -f "${CODESIGNING_FOLDER_PATH}/embedded.mobileprovision"
++# Delete existing codesign
+ rm -rf "${CODESIGNING_FOLDER_PATH}/_CodeSignature"
+ 
+ # If user has not set a code_sign_identity we do a fake sign, except for the Simulator
+@@ -13,5 +12,6 @@ if [ -z "${CODE_SIGN_IDENTITY}" ] && [[ "${PLATFORM_NAME}" != *simulator ]]; the
+   # Do fake sign - needed for iOS >=5.1 and tvOS >=10.2 jailbroken devices
+   # See http://www.saurik.com/id/8
+   echo "Doing a fake sign of Top Shelf binary using ldid for jailbroken devices"
++  rm -f "${CODESIGNING_FOLDER_PATH}/embedded.mobileprovision"
+   "${LDID}" -S "${CODESIGNING_FOLDER_PATH}/${EXECUTABLE_NAME}"
+ fi
+diff --git a/xbmc/platform/darwin/tvos/TVOSTopShelf.mm b/xbmc/platform/darwin/tvos/TVOSTopShelf.mm
+index 8a2c90883..28e598fec 100644
+--- a/xbmc/platform/darwin/tvos/TVOSTopShelf.mm
++++ b/xbmc/platform/darwin/tvos/TVOSTopShelf.mm
+@@ -53,6 +53,10 @@ void CTVOSTopShelf::SetTopShelfItems(CFileItemList& items, TVOSTopShelfItemsCate
+ {
+   @autoreleasepool
+   {
++    // Without the App Group, the app was signed without the extension
++    if (![tvosShared getSharedURL])
++      return;
++
+     // Retrieve store URL
+     static const auto isSandboxed = CDarwinEmbedUtils::IsIosSandboxed();
+     static const auto storeUrl = [[tvosShared getSharedURL] URLByAppendingPathComponent:@"RA" isDirectory:YES];
