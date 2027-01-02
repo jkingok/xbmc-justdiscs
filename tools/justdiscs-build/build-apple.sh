@@ -8,6 +8,7 @@ usage() {
 Usage: $(basename "$0") tvos|ios|tvos-simulator|ios-simulator [options]
   --source DIR   checkout to build [the one this script is in]
   --work DIR     where libraries, build and package go [~/kodi-builds/<name of source>]
+  --id ID        the app's ID, without -tvos or -ios [the source's, or au.id.jking.kodi for plain Kodi]
   --team ID      let Xcode sign the app for this team, instead of making an unsigned package
   --project      stop once the Xcode project is there, to go on in Xcode
   --app-only     don't look at the libraries again
@@ -28,12 +29,13 @@ esac
 TARGET=$1; shift
 HERE=$(cd "$(dirname "$0")" && pwd)
 SOURCE=$(cd "$HERE/../.." && pwd)
-WORK='' TEAM='' PROJECT_ONLY='' APP_ONLY='' BLURAY='' FORCE=''
+WORK='' ID='' TEAM='' PROJECT_ONLY='' APP_ONLY='' BLURAY='' FORCE=''
 JOBS=$(getconf _NPROCESSORS_ONLN)
 while [ $# -gt 0 ]; do
   case $1 in
     --source) SOURCE=$(cd "$2" && pwd); shift 2 ;;
     --work) WORK=$2; shift 2 ;;
+    --id) ID=$2; shift 2 ;;
     --team) TEAM=$2; shift 2 ;;
     --project) PROJECT_ONLY=yes; shift ;;
     --app-only) APP_ONLY=yes; shift ;;
@@ -60,12 +62,28 @@ WORK=$(cd "$WORK" && pwd)
 APP=$(awk '$1 == "APP_NAME" {print $2}' "$SOURCE/version.txt")
 APP_LC=$(echo "$APP" | tr '[:upper:]' '[:lower:]')
 BUILD=$WORK/build-$TARGET
-echo "Building $APP for $TARGET with Xcode $XCODE in $WORK"
+# Kodi's own ID belongs to Team Kodi: Apple may refuse it, and Android won't update or sit beside their app
+if [ -z "$ID" ]; then
+  ID=$(awk '$1 == "APP_PACKAGE" {print $2}' "$SOURCE/version.txt")
+  [ "$ID" != org.xbmc.kodi ] || ID=au.id.jking.kodi
+fi
+ID=$ID-${TARGET%-simulator}
+echo "Building $APP ($ID) for $TARGET with Xcode $XCODE in $WORK"
 
 PLIST=$SOURCE/xbmc/platform/darwin/${TARGET%-simulator}/Info.plist.in
 if [ "$XCODE" -ge 27 ] && [ -z "$FORCE" ] && ! grep -q UIApplicationSceneManifest "$PLIST"; then
   fail "this source has no UIScene support. Built with Xcode 27 or newer it would stop at the
   start. Use Xcode 26 (DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer). See README.md."
+fi
+
+# Kodi deletes the Top Shelf extension's profile after Xcode put it in, so the app can't be installed
+if [ -n "$TEAM" ] && [ "$TARGET" = tvos ] &&
+   ! grep -q ENABLE_TOPSHELF "$SOURCE/cmake/scripts/darwin_embedded/ExtraTargets.cmake"; then
+  PATCH=$HERE/kodi-topshelf-profile.patch
+  if ! git -C "$SOURCE" apply --reverse --check "$PATCH" 2>/dev/null; then
+    git -C "$SOURCE" apply "$PATCH" || fail "$PATCH doesn't fit this Kodi any more. See README.md."
+    echo "Applied $(basename "$PATCH") to $SOURCE"
+  fi
 fi
 
 cd "$SOURCE/tools/depends"
@@ -92,7 +110,7 @@ if [ -n "$BLURAY" ]; then
 fi
 
 make -C target/cmakebuildsys BUILD_DIR="$BUILD" \
-  CMAKE_EXTRA_ARGUMENTS="${TEAM:+-DDEVELOPMENT_TEAM=$TEAM} ${CMAKE_EXTRA_ARGUMENTS:-}"
+  CMAKE_EXTRA_ARGUMENTS="-DPLATFORM_BUNDLE_IDENTIFIER=$ID ${TEAM:+-DDEVELOPMENT_TEAM=$TEAM} ${CMAKE_EXTRA_ARGUMENTS:-}"
 [ -z "$PROJECT_ONLY" ] || { echo "Done: $BUILD/kodi.xcodeproj, scheme $APP_LC"; exit 0; }
 
 if [ -n "$TEAM" ]; then SIGNING=-allowProvisioningUpdates; else SIGNING=CODE_SIGNING_ALLOWED=NO; fi

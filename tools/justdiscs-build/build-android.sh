@@ -15,6 +15,7 @@ Usage: $(basename "$0") [options]
   --abi arm|arm64|x86_64
                         32-bit (Chromecast, Google TV Streamer), 64-bit, or Intel and AMD [arm]
   --source DIR          checkout to build [the one this script is in]
+  --id ID               the app's ID [the source's, or au.id.jking.kodi for plain Kodi]
   --work DIR            where libraries, build and APK go [~/kodi-builds/<name of source>]
   --sdk DIR             Android SDK [\$ANDROID_SDK or $DEFAULT_SDK]
   --keystore FILE       signing key [~/.android/debug.keystore, made if it's missing]
@@ -28,6 +29,7 @@ USAGE
 ABI=arm
 SOURCE=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=''
+ID=''
 SDK=${ANDROID_SDK:-$DEFAULT_SDK}
 KEYSTORE=$HOME/.android/debug.keystore
 MAVEN_MIRROR=''
@@ -39,6 +41,7 @@ while [ $# -gt 0 ]; do
     --abi) ABI=$2; shift 2 ;;
     --source) SOURCE=$(cd "$2" && pwd); shift 2 ;;
     --work) WORK=$2; shift 2 ;;
+    --id) ID=$2; shift 2 ;;
     --sdk) SDK=$2; shift 2 ;;
     --keystore) KEYSTORE=$2; shift 2 ;;
     --maven-mirror) MAVEN_MIRROR=yes; shift ;;
@@ -75,7 +78,12 @@ WORK=$(cd "$WORK" && pwd)
 APP=$(awk '$1 == "APP_NAME" {print $2}' "$SOURCE/version.txt")
 APP_LC=$(echo "$APP" | tr '[:upper:]' '[:lower:]')
 BUILD=$WORK/build-android-$ABI
-echo "Building $APP for Android ($CPU) in $WORK"
+# Kodi's own ID belongs to Team Kodi: Apple may refuse it, and Android won't update or sit beside their app
+if [ -z "$ID" ]; then
+  ID=$(awk '$1 == "APP_PACKAGE" {print $2}' "$SOURCE/version.txt")
+  [ "$ID" != org.xbmc.kodi ] || ID=au.id.jking.kodi
+fi
+echo "Building $APP ($ID) for Android ($CPU) in $WORK"
 
 [ -d "$SDK/ndk" ] || { echo "No Android NDK in $SDK. Run setup-android.sh first." >&2; exit 1; }
 if [ ! -f "$KEYSTORE" ]; then
@@ -115,7 +123,11 @@ if [ -n "$BLURAY" ]; then
     "$BUILD/build/build-libbluray"
 fi
 
-make -C target/cmakebuildsys BUILD_DIR="$BUILD" CMAKE_EXTRA_ARGUMENTS="${CMAKE_EXTRA_ARGUMENTS:-}"
+make -C target/cmakebuildsys BUILD_DIR="$BUILD" \
+  CMAKE_EXTRA_ARGUMENTS="-DAPP_PACKAGE=$ID ${CMAKE_EXTRA_ARGUMENTS:-}"
+# Java files of another ID would be compiled too
+JAVA=$BUILD/tools/android/packaging/xbmc/java
+[ -d "$JAVA/${ID//.//}" ] || rm -rf "$JAVA"
 # CMake only defines GUID_ANDROID in the run that builds crossguid, and not once it is installed
 GUID=$PREFIX/include/crossguid/guid.hpp
 if [ -f "$GUID" ] && ! grep -q '^#define GUID_ANDROID' "$GUID"; then
