@@ -13,6 +13,17 @@ build whatever checkout they're pointed at:
 | Ubuntu 24.04, x86-64, or a Mac with Apple silicon and Xcode | Android and Android TV | `setup-android.sh` once, then `build-android.sh` |
 | Mac with Apple silicon and Xcode | Apple TV, iPhone, iPad, and their simulators | `build-apple.sh`, then `sign-apple.sh` |
 
+**Both can be on the same device,** as each has its own ID, settings and data:
+
+| | Android | Apple TV | iPhone and iPad |
+|---|---|---|---|
+| JustDiscs | `au.id.jking.justdiscs` | `au.id.jking.justdiscs-tvos` | `au.id.jking.justdiscs-ios` |
+| Kodi | `au.id.jking.kodi` | `au.id.jking.kodi-tvos` | `au.id.jking.kodi-ios` |
+
+Kodi's own ID is `org.xbmc.kodi`, which these scripts replace. It's Team Kodi's, so Apple may refuse it for another
+team, and on Android it would clash with Kodi from the Play Store. `--id` sets another one. An app with a new ID
+starts with empty settings. JustDiscs' web server is on port 8080, so give Kodi's another port if you turn it on.
+
 `discd`, the other half, is in the repository `discrevival-internal`, with its own `docs/building.md`.
 
 ## Get the source
@@ -146,8 +157,17 @@ The first start asks for a password. discd needs the same one, as `KODI_PASSWORD
   build, and stop when they start. It also refuses Kodi's minimum version, 12. JustDiscs fixes both.
 - So use Xcode 26, or wait until Kodi has UIScene. `build-apple.sh` checks, and says so. To pick
   an Xcode, set `DEVELOPER_DIR=/Applications/Xcode-26.app/Contents/Developer`.
-- Its Apple TV app has a Top Shelf extension, which needs its own profile. `sign.sh` can't do
-  that, so sign it in Xcode, with `--team TEAMID --project`.
+- Its Apple TV app has a Top Shelf extension, which JustDiscs leaves out. See below.
+
+**Kodi's Top Shelf** is a small app inside the app, so it's signed by itself. It needs the ID
+`au.id.jking.kodi-tvos.topshelf`, and both need the App Group `group.au.id.jking.kodi-tvos`.
+
+- **Xcode signs:** `build-apple.sh tvos --source ../kodi --team TEAMID`. Kodi's own script deletes the extension's
+  profile after Xcode put it in, and then the app can't be installed. `build-apple.sh` fixes that with
+  `kodi-topshelf-profile.patch`, which changes one file in the Kodi checkout. Undo it before you update that checkout:
+  `git -C ../kodi checkout tools/darwin/Support/Codesign-topshelf.command`.
+- **`sign.sh` signs:** give it two profiles, the app's and then the Top Shelf's. To get them, let Xcode make an empty
+  tvOS app with a TV Top Shelf extension, with these two IDs and the App Group on both, and run it on the device once.
 
 ### Simulator
 
@@ -248,6 +268,7 @@ Don't run `git add -A` after a build without looking at `git status`.
 | JustDiscs, Android 64-bit (phones, tablets), on the same Mac | its libraries yes, after the 32-bit build. The disk filled up while packing, and `--app-only` finished it: 19 minutes together | the same. Not installed or started on a phone or tablet |
 | Kodi for Android on a Mac, `--bluray` and `--maven-mirror` there | no | not tried |
 | JustDiscs, Android x86-64 (Intel and AMD) | yes, its libraries and the app, in the cloud on 2 January: about 55 minutes, with other work running | starts in an emulated Android 7 on x86-64. A test Blu-ray with a Java menu plays from it, with AC-3, PCM, TrueHD and DTS sound. Not tried on a Chromebook, or built on a Mac |
+| Kodi, Android 64-bit, with its own ID (2 January) | no: with the libraries of 1 January | makes a signed package with the ID `au.id.jking.kodi`. Not installed or started |
 | JustDiscs, Apple TV | no: with the libraries of an earlier build, Xcode 27.2, macOS 27.2 | builds, and makes the package, also with `--bluray`. `sign.sh` was tried without a real certificate |
 | JustDiscs, iPhone and iPad | not with this script. With the same commands by hand on 30 December: 20 minutes, 8 cores | works in the simulator |
 | `--team` and `--project` | no | not tried |
