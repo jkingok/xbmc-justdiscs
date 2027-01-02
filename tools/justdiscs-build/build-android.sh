@@ -1,7 +1,13 @@
 #!/bin/bash
-# Builds JustDiscs or plain Kodi for Android, from nothing to a signed APK.
+# Builds JustDiscs or plain Kodi for Android, from nothing to a signed APK, on Ubuntu (x86-64)
+# or a Mac with Apple silicon.
 # It builds whatever the source folder holds. See README.md.
 set -euo pipefail
+
+case $(uname -s) in
+  Darwin) DEFAULT_SDK=$HOME/android-tools/android-sdk-macosx ;;
+  *) DEFAULT_SDK=$HOME/android-tools/android-sdk-linux ;;
+esac
 
 usage() {
   cat <<USAGE
@@ -9,7 +15,7 @@ Usage: $(basename "$0") [options]
   --abi arm|arm64       32-bit (Chromecast, Google TV Streamer) or 64-bit [arm]
   --source DIR          checkout to build [the one this script is in]
   --work DIR            where libraries, build and APK go [~/kodi-builds/<name of source>]
-  --sdk DIR             Android SDK [\$ANDROID_SDK or ~/android-tools/android-sdk-linux]
+  --sdk DIR             Android SDK [\$ANDROID_SDK or $DEFAULT_SDK]
   --keystore FILE       signing key [~/.android/debug.keystore, made if it's missing]
   --maven-mirror        take Gradle's downloads from Google's copy of Maven Central
   --app-only            don't look at the libraries again
@@ -21,7 +27,7 @@ USAGE
 ABI=arm
 SOURCE=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=''
-SDK=${ANDROID_SDK:-$HOME/android-tools/android-sdk-linux}
+SDK=${ANDROID_SDK:-$DEFAULT_SDK}
 KEYSTORE=$HOME/.android/debug.keystore
 MAVEN_MIRROR=''
 APP_ONLY=''
@@ -48,6 +54,19 @@ case $ABI in
   *) usage >&2; exit 2 ;;
 esac
 
+if [ "$(uname -s)" = Darwin ]; then
+  [ "$(uname -m)" = arm64 ] || { echo "This needs a Mac with Apple silicon." >&2; exit 1; }
+  # macOS's own java only says that there is none
+  export JAVA_HOME=${JAVA_HOME:-$HOME/android-tools/jdk-21/Contents/Home}
+  [ -x "$JAVA_HOME/bin/keytool" ] || { echo "No JDK in $JAVA_HOME. Run setup-android.sh first." >&2; exit 1; }
+  # Homebrew's libraries and the Command Line Tools would otherwise end up in the build
+  export PATH=$JAVA_HOME/bin:/usr/bin:/bin:/usr/sbin:/sbin
+  case ${DEVELOPER_DIR:-$(xcode-select -p)} in
+    */CommandLineTools*) export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ;;
+  esac
+  xcodebuild -version >/dev/null
+fi
+
 WORK=${WORK:-$HOME/kodi-builds/$(basename "$SOURCE")}
 mkdir -p "$WORK"
 WORK=$(cd "$WORK" && pwd)
@@ -65,7 +84,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Android Debug,O=Android,C=US" -keypass android -storepass android \
     -keyalg RSA -keysize 2048 -validity 10000
 fi
-KEYSTORE=$(realpath "$KEYSTORE")
+KEYSTORE=$(cd "$(dirname "$KEYSTORE")" && pwd)/$(basename "$KEYSTORE")
 
 cd "$SOURCE/tools/depends"
 if [ -z "$APP_ONLY" ]; then

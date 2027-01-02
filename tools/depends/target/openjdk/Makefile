@@ -42,7 +42,7 @@ else
   ABI_PROFILE=--with-abi-profile=arm-vfp-sflt
 endif
 PATCHES=006-android.patch
-CUPS_HEADERS=/usr/include/cups
+CUPS_HEADERS=$(if $(filter osx,$(NATIVE_OS)),$$(xcrun --sdk macosx --show-sdk-path))/usr/include/cups
 LIBDYLIB=$(PLATFORM)/build/runtime/lib/libjvm.so
 
 CONFIGURE=bash configure \

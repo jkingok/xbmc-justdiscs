@@ -23,6 +23,8 @@ all: .installed-$(PLATFORM)
 	rm -rf $(PLATFORM) $(PREFIX)/share/temurin; mkdir -p $(PLATFORM) $(PREFIX)/share
 	cd $(PLATFORM); $(ARCHIVE_TOOL) $(ARCHIVE_TOOL_FLAGS) $(TARBALLS_LOCATION)/$(ARCHIVE)
 	mv $(PLATFORM)/$(HOME_DIR) $(PREFIX)/share/temurin
+# For Android libbluray wants the headers of Linux, which are the same
+	test -d $(PREFIX)/share/temurin/include/linux || ln -s darwin $(PREFIX)/share/temurin/include/linux
 	touch $@
 
 clean:

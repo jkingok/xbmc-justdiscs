@@ -10,7 +10,7 @@ build whatever checkout they're pointed at:
 
 | Build on | For | Script |
 |---|---|---|
-| Ubuntu 24.04, x86-64 | Android and Android TV | `setup-android.sh` once, then `build-android.sh` |
+| Ubuntu 24.04, x86-64, or a Mac with Apple silicon and Xcode | Android and Android TV | `setup-android.sh` once, then `build-android.sh` |
 | Mac with Apple silicon and Xcode | Apple TV, iPhone, iPad, and their simulators | `build-apple.sh`, then `sign-apple.sh` |
 
 `discd`, the other half, is in the repository `discrevival-internal`, with its own `docs/building.md`.
@@ -36,14 +36,39 @@ installed, and wouldn't install it again.
 
 ```sh
 tools/justdiscs-build/setup-android.sh                                    # once
-tools/justdiscs-build/build-android.sh --abi arm                          # JustDiscs
+tools/justdiscs-build/build-android.sh --abi arm                          # JustDiscs, for TV boxes
+tools/justdiscs-build/build-android.sh --abi arm64                        # JustDiscs, for phones and tablets
 tools/justdiscs-build/build-android.sh --abi arm --source ../kodi         # plain Kodi
 adb install -r ~/kodi-builds/xbmc-justdiscs/JustDiscs-Android-armeabi-v7a.apk
 ```
 
 `--abi arm` is for 32-bit systems, such as the Chromecast with Google TV and the Google TV Streamer.
-`--abi arm64` is for 64-bit ones. It needs Android 7 or later. To install on a TV, turn on USB or network
-debugging in its developer options, and run `adb connect <address>` first.
+`--abi arm64` is for 64-bit ones, which nearly all phones and tablets are[^chromebook]. Both need Android 7 or
+later. To install on a TV, turn on USB or network debugging in its developer options, and run
+`adb connect <address>` first.
+
+**On a phone or tablet,** the app is the same one as on a TV: it's in the normal app list, can be used by
+touch, and always runs in landscape. To install it, either:
+
+- turn on USB debugging (Settings > About > tap the build number seven times, then Developer options),
+  connect the cable, accept the computer on the device, and run
+  `adb install -r ~/kodi-builds/xbmc-justdiscs/JustDiscs-Android-arm64-v8a.apk`, or
+- copy the APK to the device, open it there, and allow that app to install unknown apps.
+
+`adb` is in the SDK's `platform-tools`. If a device refuses the APK with `INSTALL_FAILED_NO_MATCHING_ABIS`, it
+needs the other one. `adb shell getprop ro.product.cpu.abilist` lists what it takes.
+
+[^chromebook]: **Chromebooks with an Intel or AMD processor (x86-64): expect breakage.** None of this is tried.
+    There is no package for them: Kodi has an x86-64 Android build, but
+    [doesn't maintain it](../../docs/README.Android.md), and our Java for disc menus is only adapted to ARM.
+    ChromeOS can translate ARM apps, slowly. It does so for 32-bit ones on every Chromebook with Android apps, but
+    [not for 64-bit ones on all of them](https://developer.android.com/develop/devices/chromeos/learn/device-support),
+    so install the `arm` package there, not `arm64`. Java disc menus are the likeliest part to fail, because
+    Java writes ARM code while it runs. Chromebooks with an ARM processor take the same packages as tablets.
+
+On a Mac, have 20 GB free. `setup-android.sh` needs Xcode, and nothing from Homebrew. It puts a JDK 21 and the SDK in
+`~/android-tools` (`jdk-21` and `android-sdk-macosx`), and accepts Google's SDK licence as it does on Ubuntu.
+`JAVA_HOME` and `ANDROID_SDK` change which ones are used.
 
 **The signing key matters.** Android only updates an installed app if the new one has the same
 key. JustDiscs so far was signed with one `debug.keystore`, which isn't in this repository.
@@ -79,14 +104,25 @@ ls -t ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles
 ./sign.sh "Apple Development: NAME (ID)" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/FILE.mobileprovision"
 ```
 
+**For iPhone and iPad** write `ios` instead of `tvos`. One build is for both. These names change with it:
+
+| Apple TV | iPhone and iPad |
+|---|---|
+| `build-tvos/kodi.xcodeproj` | `build-ios/kodi.xcodeproj` |
+| `JustDiscs-AppleTV-unsigned.zip` | `JustDiscs-iOS-unsigned.zip` |
+| `au.id.jking.justdiscs-tvos` | `au.id.jking.justdiscs-ios` |
+
+The first build after switching a checkout between the two has to be without `--app-only`.
+
 `~` doesn't work inside quotes, so write `$HOME`. If there's no profile yet, let Xcode make one: create an
 empty tvOS app, set your team, set the bundle identifier to `au.id.jking.justdiscs-tvos` (`-ios` for iOS),
 and run it on the device once. `sign.sh` stops if the profile has expired or is for another app or platform.
 
 **Install it:**
 
-1. On the Apple TV, open Settings > Remotes and Devices > Remote App and Devices. In Xcode, open Window >
-   Devices and Simulators, choose the Apple TV and type the code that it shows.
+1. On an iPhone or iPad, connect the cable, trust the Mac, and turn on Developer Mode in Settings >
+   Privacy & Security. On the Apple TV, open Settings > Remotes and Devices > Remote App and Devices. In
+   Xcode, open Window > Devices and Simulators, choose the Apple TV and type the code that it shows.
 2. Drag the app onto the list of installed apps there, or run:
 
 ```sh
@@ -175,7 +211,7 @@ when Kodi makes one, and not 22 ("Piers").
 | What you see | Why, and what to do |
 |---|---|
 | `make` stops in a library | Run the script again with `--jobs 1`: the last lines then are the real error. To start that library afresh, `make -C tools/depends/target/<library> distclean` |
-| Android: OpenJDK's `configure` stops | It needs `libcups2-dev` (`setup-android.sh`), and a Java that prints nothing extra. The script unsets `JAVA_TOOL_OPTIONS` for this |
+| Android: OpenJDK's `configure` stops | It needs the headers of CUPS (`libcups2-dev` on Ubuntu, Xcode's macOS SDK on a Mac), and a Java that prints nothing extra. The script unsets `JAVA_TOOL_OPTIONS` for this |
 | Android: Gradle gets `429` from Maven Central | `--maven-mirror` uses Google's copy |
 | Android: `guid.hpp` or `newGuid` errors after CMake ran again | CMake forgets `GUID_ANDROID` once crossguid is installed. The script puts it into the installed header |
 | Android: the APK still has old code | `make apk/fast` by hand only packs. Use `make`, then `make apk`, as the script does |
@@ -199,8 +235,13 @@ Don't run `git add -A` after a build without looking at `git status`.
 | | From nothing | Result |
 |---|---|---|
 | JustDiscs, Android 32-bit | yes, in a cloud container with 4 cores: 27 minutes | the same files and signing key as the package before it. This one wasn't started |
+| JustDiscs, Android 64-bit (phones, tablets) | its libraries and the app, yes, in the cloud on 2 January: under an hour, with other work running. Java and the app again with the changes for the Mac | makes a signed package, the same files both times. Not installed or started |
 | Kodi, Android 64-bit | yes, the same way, but it was interrupted once and carried on | makes a signed package. It was not started |
+| JustDiscs, Android 32-bit, on a Mac (2 January, macOS 27.2, Xcode 27.2, 8 cores) | `setup-android.sh` yes. The build in steps, as two recipes needed fixes on the way: about 21 minutes together | makes a signed package with Java in it, and every symbol its libraries need is there. Not installed or started |
+| JustDiscs, Android 64-bit (phones, tablets), on the same Mac | its libraries yes, after the 32-bit build. The disk filled up while packing, and `--app-only` finished it: 19 minutes together | the same. Not installed or started on a phone or tablet |
+| Kodi for Android on a Mac, `--bluray` and `--maven-mirror` there | no | not tried |
+| Android on Chromebooks | no | not tried |
 | JustDiscs, Apple TV | no: with the libraries of an earlier build, Xcode 27.2, macOS 27.2 | builds, and makes the package, also with `--bluray`. `sign.sh` was tried without a real certificate |
-| JustDiscs, iPhone and iPad | with the same commands by hand on 30 December: 20 minutes, 8 cores | works in the simulator |
+| JustDiscs, iPhone and iPad | not with this script. With the same commands by hand on 30 December: 20 minutes, 8 cores | works in the simulator |
 | `--team` and `--project` | no | not tried |
 | Kodi on Apple devices | no | not tried with these scripts. They refuse it with Xcode 27 |

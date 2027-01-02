@@ -1,6 +1,6 @@
 OpenJDK as a static library for iOS and tvOS, and as shared libraries for
 Android, so that Blu-rays with Java (BD-J) menus work. The former needs an Apple
-silicon Mac, the latter x86-64 Linux with the headers of CUPS (`libcups2-dev`).
+silicon Mac, the latter that or x86-64 Linux with the headers of CUPS (`libcups2-dev`).
 
 - `001-ios-port.patch` and `002-ios-in-process.patch` are `openjdk-mobile.patch`
   and `inprocess.patch` of
