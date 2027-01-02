@@ -52,7 +52,8 @@ later. To install on a TV, turn on USB or network debugging in its developer opt
 touch, and always runs in landscape.
 
 **Known problem: Blu-rays with Java menus can't be used by touch.** Kodi passes no touch or mouse to those menus. Until
-JustDiscs has an on-screen remote or touch there, phones and tablets need a Bluetooth remote or keyboard. TVs and
+JustDiscs has an on-screen remote or touch there, phones and tablets, iPhone and iPad too, need a Bluetooth remote or
+keyboard. The rest of the app has Kodi's touch controls, which weren't tried on a real device. TVs and
 Chromebooks are fine, with their remote and keyboard.
 
 To install it, either:
