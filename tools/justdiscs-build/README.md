@@ -49,8 +49,13 @@ later. To install on a TV, turn on USB or network debugging in its developer opt
 `adb connect <address>` first.
 
 **On a phone or tablet,** the app is the same one as on a TV: it's in the normal app list, can be used by
-touch, and always runs in landscape. Java disc menus are the exception: libbluray takes no touch or mouse there, so
-they need a keyboard or remote. To install it, either:
+touch, and always runs in landscape.
+
+**Known problem: Blu-rays with Java menus can't be used by touch.** Kodi passes no touch or mouse to those menus. Until
+JustDiscs has an on-screen remote or touch there, phones and tablets need a Bluetooth remote or keyboard. TVs and
+Chromebooks are fine, with their remote and keyboard.
+
+To install it, either:
 
 - turn on USB debugging (Settings > About > tap the build number seven times, then Developer options),
   connect the cable, accept the computer on the device, and run
