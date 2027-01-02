@@ -12,7 +12,8 @@ esac
 usage() {
   cat <<USAGE
 Usage: $(basename "$0") [options]
-  --abi arm|arm64       32-bit (Chromecast, Google TV Streamer) or 64-bit [arm]
+  --abi arm|arm64|x86_64
+                        32-bit (Chromecast, Google TV Streamer), 64-bit, or Intel and AMD [arm]
   --source DIR          checkout to build [the one this script is in]
   --work DIR            where libraries, build and APK go [~/kodi-builds/<name of source>]
   --sdk DIR             Android SDK [\$ANDROID_SDK or $DEFAULT_SDK]
@@ -51,6 +52,7 @@ done
 case $ABI in
   arm) HOST=arm-linux-androideabi CPU=armeabi-v7a ;;
   arm64) HOST=aarch64-linux-android CPU=arm64-v8a ;;
+  x86_64) HOST=x86_64-linux-android CPU=x86_64 ;;
   *) usage >&2; exit 2 ;;
 esac
 

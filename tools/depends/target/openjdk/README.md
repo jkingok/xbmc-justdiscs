@@ -16,7 +16,7 @@ silicon Mac, the latter that or x86-64 Linux with the headers of CUPS (`libcups2
   fixes `Math.sqrt`, `Math.sin` and the like with the `softfp` ABI: the
   interpreter looked for their results in the wrong registers.
   On 64-bit ARM it finds the current thread in C++, as Android has no ELF TLS
-  before API 29.
+  before API 29. x86-64 needs nothing of its own.
 
 `package-android.sh` packs the classes into one image, and makes a folder for
 `java.home` and one for the libraries.
